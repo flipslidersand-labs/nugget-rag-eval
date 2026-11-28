@@ -24,8 +24,8 @@ import re
 import sys
 from pathlib import Path
 
-from eval.cli_helpers import existing_file, load_json, write_json_atomic
-from eval.schema import validate_gold
+from eval.cli_helpers import existing_file, write_json_atomic
+from eval.evaluate import load_gold
 
 VERDICTS = {"○": "ok", "△": "fix", "×": "ng", "未判定": "none"}
 LINE = re.compile(r"^\s*(\d+)\.\s+(\S+)\s+(○|△|×|未判定)\s*(.*?)\s*$")
@@ -112,16 +112,15 @@ def main() -> None:
     ap.add_argument("--allow-unjudged", action="store_true")
     args = ap.parse_args()
 
-    gold = load_json(args.gold, "--gold")
+    gold = load_gold(args.gold, "--gold", error_prefix=f"gold={args.gold}: ")
     try:
         review_text = Path(args.review).read_text(encoding="utf-8")
     except UnicodeDecodeError as exc:
         sys.exit(f"[ERROR] review file is not valid UTF-8: {args.review} ({exc})")
     try:
-        validate_gold(gold)
         review = parse_review(review_text)
         kept, report = apply_review(gold, review, args.allow_unjudged)
-    except ValueError as exc:  # ReviewError and validate_gold errors
+    except ReviewError as exc:
         sys.exit(f"[ERROR] {exc}")
 
     print(summarize(report, len(gold), len(kept)))

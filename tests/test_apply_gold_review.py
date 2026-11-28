@@ -149,3 +149,15 @@ def test_main_invalid_gold_schema_exits_with_error(monkeypatch, tmp_path):
     with pytest.raises(SystemExit) as exc:
         ar.main()
     assert str(exc.value.code).startswith("[ERROR]") and "answer_spans" in str(exc.value.code)
+
+
+def test_main_invalid_gold_schema_error_names_the_gold_file(monkeypatch, tmp_path):
+    """#313/#340: the schema error names which gold file is wrong, in the shared `gold=<name>:` form."""
+    g, r = tmp_path / "my_gold.json", tmp_path / "review.txt"
+    g.write_text(json.dumps([{"arxiv_id": "2410.10071", "query": "q", "answer_spans": []}]))
+    r.write_text("1. 2410.10071 ○\n", encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["apply", str(r), "--gold", str(g)])
+    with pytest.raises(SystemExit) as exc:
+        ar.main()
+    assert str(exc.value.code).startswith(f"[ERROR] gold={g}: ")
+    assert "answer_spans" in str(exc.value.code)

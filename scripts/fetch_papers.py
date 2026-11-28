@@ -19,8 +19,8 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 
-from eval.cli_helpers import load_json, non_negative_int, positive_int
-from eval.schema import validate_gold
+from eval.cli_helpers import non_negative_int, positive_int
+from eval.evaluate import load_gold
 
 # Shared with nugget_rag.embedder: scheme/netloc validation, a redirect-refusing
 # urlopen (see #147 — redirects would forward headers to arbitrary hosts) and the
@@ -344,12 +344,7 @@ def main():
     failure_count = 0
 
     if args.gold_set:
-        gold = load_json(args.gold_set, "gold-set")
-        try:
-            validate_gold(gold)
-        except ValueError as exc:
-            print(f"[ERROR] {exc}", file=sys.stderr)
-            sys.exit(1)
+        gold = load_gold(args.gold_set, "--gold-set", error_prefix=f"gold={args.gold_set}: ")
         print(f"Per-query fetch for {len(gold)} gold items", file=sys.stderr)
         try:
             all_chunks, failure_count = fetch_per_query(
