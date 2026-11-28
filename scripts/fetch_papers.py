@@ -14,12 +14,13 @@ Usage:
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 
-from eval.cli_helpers import load_json, non_negative_int, positive_int
+from eval.cli_helpers import load_json, non_negative_int, positive_int, write_json_atomic
 from eval.schema import validate_gold
 
 # Shared with nugget_rag.embedder: scheme/netloc validation, a redirect-refusing
@@ -150,10 +151,13 @@ def fetch_chunks_for_paper(
                 or not isinstance(snippet, str)
                 or not isinstance(score, (int, float))
                 or isinstance(score, bool)
+                # json.loads reads NaN / Infinity; they would poison max() and ranking (#305).
+                # math.isfinite raises OverflowError for an int too large for a float.
+                or not math.isfinite(score)
             ):
-                raise ValueError("chunk_index must be int, snippet str, score number")
+                raise ValueError("chunk_index must be int, snippet str, score finite number")
             chunks.append(make_chunk(paper_id, snippet, score, chunk_index=idx))
-    except (ValueError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError, OverflowError) as exc:
         raise FetchError(f"Malformed search response for paper {paper_id}: {exc!r}") from exc
     return chunks
 
@@ -280,7 +284,8 @@ def _api_url_type(v: str) -> str:
     stripped = v.rstrip("/")
     if "://" not in stripped:
         raise argparse.ArgumentTypeError(
-            f"Missing URL scheme for {stripped!r}. Did you mean 'http://{stripped}'?"
+            "Missing URL scheme (the value is not shown, it may carry credentials). "
+            "Did you mean 'http://<host>:<port>'?"
         )
     try:
         validate_url(stripped)
@@ -403,9 +408,7 @@ def main():
         sys.exit(1)
 
     out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_suffix(".tmp")
-    tmp.write_text(json.dumps(all_chunks, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(out)
+    write_json_atomic(out, all_chunks)
     print(f"Wrote {len(all_chunks)} chunks to {out}", file=sys.stderr)
 
     if failure_count > 0:

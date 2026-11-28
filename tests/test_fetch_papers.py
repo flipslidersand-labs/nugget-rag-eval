@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import ssl
 from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError, URLError
 
@@ -471,7 +472,7 @@ def test_main_empty_result_keeps_existing_out_gold_mode(tmp_path, monkeypatch, c
     assert exc.value.code == 1
     assert "[ERROR]" in capsys.readouterr().err
     assert out.read_text(encoding="utf-8") == '[{"keep": true}]'
-    assert not out.with_suffix(".tmp").exists()
+    assert not [p.name for p in tmp_path.iterdir() if p.name.endswith(".tmp")]
 
 
 @patch("scripts.fetch_papers.fetch_papers", return_value=[])
@@ -485,6 +486,42 @@ def test_main_empty_result_keeps_existing_out_papers_mode(_mock, tmp_path, monke
     assert exc.value.code == 1
     assert "[ERROR]" in capsys.readouterr().err
     assert out.read_text(encoding="utf-8") == '[{"keep": true}]'
+
+
+_CHUNK = {"paper_id": 1, "chunk_index": 0, "text": "日本語 chunk", "score": 0.5}
+
+
+@patch("scripts.fetch_papers.fetch_chunks_for_paper", return_value=[_CHUNK])
+@patch("scripts.fetch_papers.fetch_papers", return_value=[{"id": 1}])
+def test_main_writes_out_with_indent2_no_trailing_newline_and_no_tmp(
+    _papers, _chunks, tmp_path, monkeypatch
+):
+    """out の中身は indent=2・ensure_ascii=False・末尾改行なしで、tmp ファイルが残らない (#354)。"""
+    out = tmp_path / "sub" / "chunks.json"
+    monkeypatch.setattr("sys.argv", ["fetch_papers", "--out", str(out), "--chunk-mode", "small"])
+    fetch_papers_main()
+    assert out.read_bytes() == json.dumps([_CHUNK], ensure_ascii=False, indent=2).encode("utf-8")
+    assert [p.name for p in out.parent.iterdir()] == ["chunks.json"]
+
+
+@patch("scripts.fetch_papers.fetch_chunks_for_paper", return_value=[_CHUNK])
+@patch("scripts.fetch_papers.fetch_papers", return_value=[{"id": 1}])
+def test_main_write_failure_keeps_existing_out_and_leaves_no_tmp(
+    _papers, _chunks, tmp_path, monkeypatch
+):
+    """replace 直前に失敗しても既存 out は壊れず、tmp ファイルも残らない (#354)。"""
+    out = tmp_path / "chunks.json"
+    out.write_text('[{"keep": true}]', encoding="utf-8")
+    monkeypatch.setattr("sys.argv", ["fetch_papers", "--out", str(out), "--chunk-mode", "small"])
+
+    def _boom(*_a, **_kw):
+        raise OSError("disk full")
+
+    monkeypatch.setattr("os.replace", _boom)
+    with pytest.raises(OSError, match="disk full"):
+        fetch_papers_main()
+    assert out.read_text(encoding="utf-8") == '[{"keep": true}]'
+    assert [p.name for p in tmp_path.iterdir()] == ["chunks.json"]
 
 
 @patch("scripts.fetch_papers.fetch_chunks_for_paper")
@@ -689,6 +726,16 @@ def test_fetch_chunks_wrong_value_types_raise_fetch_error(mock_open, item):
         fetch_chunks_for_paper("http://api", paper_id=1, query="test")
 
 
+@pytest.mark.parametrize("score", ["NaN", "Infinity", "-Infinity", "1e999", "1" + "0" * 400])
+@patch("scripts.fetch_papers.urlopen")
+def test_fetch_chunks_non_finite_score_raises_fetch_error(mock_open, score):
+    """json.loads は NaN / Infinity を読める。score が有限でなければ FetchError (#305)。"""
+    body = ('{"results": [{"chunk_index": 0, "snippet": "t", "score": ' + score + "}]}").encode()
+    mock_open.return_value = _cm(body).return_value
+    with pytest.raises(FetchError, match="Malformed search response"):
+        fetch_chunks_for_paper("http://api", paper_id=1, query="test")
+
+
 @pytest.mark.parametrize("chunk_mode", ["small", "large"])
 @patch("scripts.fetch_papers.urlopen")
 def test_fetch_per_query_wrong_value_types_counted_and_continues(mock_open, chunk_mode, capsys):
@@ -762,6 +809,17 @@ def test_main_bare_api_url_prints_error_and_exits_2():
     result = _run_main("--api-url", "localhost:8020", "--gold-set", "/dummy")
     assert result.returncode == 2
     assert "did you mean" in result.stderr.lower() or "http://" in result.stderr
+
+
+def test_main_scheme_less_api_url_does_not_echo_secrets():
+    """スキーム省略 + userinfo/クエリ付きの --api-url は値を stderr に出さない (#271)。"""
+    result = _run_main(
+        "--api-url", "user:s3cret@example.com:8020/p?token=abc123", "--gold-set", "/d"
+    )
+    assert result.returncode == 2
+    assert "Missing URL scheme" in result.stderr
+    for secret in ("s3cret", "abc123", "example.com"):
+        assert secret not in result.stderr
 
 
 def test_main_invalid_url_scheme_exits_2():
@@ -876,6 +934,7 @@ _READ_ERRORS = [
     pytest.param(lambda: TimeoutError("timed out"), id="timeout"),
     pytest.param(lambda: ConnectionResetError("reset"), id="conn-reset"),
     pytest.param(lambda: http.client.IncompleteRead(b"par", 10), id="incomplete-read"),
+    pytest.param(lambda: ssl.SSLError("read failed"), id="ssl-error"),
 ]
 
 

@@ -1,6 +1,7 @@
 """Unit tests for nugget_rag.http_util (shared retry loop). No network; sleep is patched."""
 
 import http.client
+import ssl
 from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError, URLError
 
@@ -128,6 +129,7 @@ def test_retryable_http_error_is_closed_before_each_retry(sleep):
         ConnectionResetError("r"),
         http.client.IncompleteRead(b"x", 5),
         http.client.RemoteDisconnected("d"),
+        ssl.SSLError("read failed"),
     ],
 )
 @patch("nugget_rag.http_util.time.sleep")
@@ -140,6 +142,14 @@ def test_read_time_errors_are_retried(sleep, exc):
 def test_unlisted_exception_propagates_without_retry(sleep):
     with pytest.raises(KeyError):
         request_with_retry(_flaky(KeyError("k"), b"never"), 3, 1.0)
+    sleep.assert_not_called()
+
+
+@patch("nugget_rag.http_util.time.sleep")
+def test_plain_oserror_is_not_retried(sleep):
+    """READ_ERRORS は ssl.SSLError までで、無関係な OSError (ファイル I/O 等) は握りつぶさない。"""
+    with pytest.raises(PermissionError):
+        request_with_retry(_flaky(PermissionError("p"), b"never"), 3, 1.0)
     sleep.assert_not_called()
 
 
@@ -176,8 +186,22 @@ def test_read_capped_ignores_bad_or_oversized_content_length():
 def test_urlopen_refuses_redirects():
     from nugget_rag.http_util import _NoRedirectHandler
 
-    with pytest.raises(HTTPError, match="Redirect to .* refused"):
+    with pytest.raises(HTTPError, match="Redirect refused"):
         _NoRedirectHandler().redirect_request(
             MagicMock(full_url="http://a/"), None, 302, "Found", {}, "http://evil/"
         )
     assert callable(urlopen)
+
+
+def test_redirect_refusal_does_not_echo_target_url():
+    """Redirect 先 URL の userinfo / クエリ / フラグメントをメッセージに出さない (#271)。"""
+    from nugget_rag.http_util import _NoRedirectHandler
+
+    target = "http://user:s3cret@example.com/p?token=abc123#frag-secret"
+    with pytest.raises(HTTPError) as excinfo:
+        _NoRedirectHandler().redirect_request(
+            MagicMock(full_url="http://a/"), None, 302, "Found", {}, target
+        )
+    message = str(excinfo.value.msg) + str(excinfo.value)
+    for secret in ("s3cret", "user:", "abc123", "frag-secret", "example.com"):
+        assert secret not in message

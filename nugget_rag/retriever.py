@@ -80,6 +80,11 @@ class NuggetSelection(NamedTuple):
     sentences: list[str]
     indices: list[int]
 
+    @property
+    def text(self) -> str:
+        """The nugget text evaluate scores: the picks joined by :func:`_join_nuggets` (#327)."""
+        return _join_nuggets(self.sentences, self.indices)
+
 
 def select_nuggets(
     chunks: list[dict],
@@ -158,6 +163,4 @@ def retrieve_nuggets(
     selections = select_nuggets(
         chunks, query, top_k, nuggets_per_chunk, embed_fn, embed_weight, window, ranked
     )
-    return [
-        {**sel.chunk, "nugget": _join_nuggets(sel.sentences, sel.indices)} for sel in selections
-    ]
+    return [{**sel.chunk, "nugget": sel.text} for sel in selections]
