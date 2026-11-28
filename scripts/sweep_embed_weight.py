@@ -135,10 +135,17 @@ def sweep(
     match: str = "normalized",
 ) -> dict[tuple[str, float], dict]:
     out = {}
+    ranking_cache: dict = {}  # the BM25 chunk ranking does not depend on the weight (#390)
     for gname, gold in golds.items():
         for i, w in enumerate(weights):
             out[(gname, w)] = evaluate(
-                chunks_by_paper, gold, top_k=top_k, embed_fn=embed_fn, embed_weight=w, match=match
+                chunks_by_paper,
+                gold,
+                top_k=top_k,
+                embed_fn=embed_fn,
+                embed_weight=w,
+                match=match,
+                ranking_cache=ranking_cache,
             )
             if i == 0:  # coverage does not depend on the weight: show it once per gold
                 for line in format_diagnostics(out[(gname, w)], prefix=f"[gold={gname}] "):

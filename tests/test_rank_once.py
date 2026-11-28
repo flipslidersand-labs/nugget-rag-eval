@@ -64,6 +64,43 @@ def test_latency_includes_the_shared_ranking_for_both_modes(monkeypatch):
     assert res["latency_ms"]["full_chunk"]["p50"] == res["latency_ms"]["nugget"]["p50"] == 2.0
 
 
+def test_ranking_cache_shares_the_ranking_between_evaluate_calls(monkeypatch):
+    cache: dict = {}
+    first = ev.evaluate(CHUNKS, GOLD, ranking_cache=cache)
+    queries = _count_chunk_rankings(monkeypatch)
+    second = ev.evaluate(CHUNKS, GOLD, ranking_cache=cache, embed_weight=0.9)
+    assert queries == []
+    assert {q for _, q in cache} == {g["query"] for g in GOLD}
+    plain = ev.evaluate(CHUNKS, GOLD, embed_weight=0.9)
+    for res in (first, second, plain):
+        res.pop("latency_ms")
+    assert second == plain
+
+
+def test_ranking_cache_keeps_papers_with_the_same_query_apart(monkeypatch):
+    """The key is (paper key, query): another paper's chunks must not reuse this ranking."""
+    other = [{"paper_id": "9999.00001", "chunk_index": 0, "text": "alpha zzz. yyy."}]
+    chunks = {PID: CHUNKS[PID], "9999.00001": other}
+    gold = [{**GOLD[0], "arxiv_id": "9999.00001"}, GOLD[0], GOLD[0]]
+    cache: dict = {}
+    queries = _count_chunk_rankings(monkeypatch)
+    ev.evaluate(chunks, gold, ranking_cache=cache)
+    assert queries == ["alpha", "alpha"]  # 3 queries, 2 distinct (paper, query) pairs
+    assert len(cache) == 2
+
+
+def test_latency_of_a_reused_ranking_still_includes_its_time(monkeypatch):
+    """A reused ranking adds the time it took when it was computed, so runs stay comparable."""
+    ticks = iter(range(1000))
+    monkeypatch.setattr(ev.time, "perf_counter", lambda: next(ticks) / 1000)
+    monkeypatch.setattr(ev, "rank_chunks", lambda chunks, query: list(chunks))
+    cache: dict = {}
+    first = ev.evaluate(CHUNKS, GOLD[:1], ranking_cache=cache)["latency_ms"]
+    second = ev.evaluate(CHUNKS, GOLD[:1], ranking_cache=cache)["latency_ms"]
+    assert first["full_chunk"]["p50"] == first["nugget"]["p50"] == 2.0
+    assert second["full_chunk"]["p50"] == second["nugget"]["p50"] == 2.0
+
+
 def test_mode_without_ranking_support_keeps_the_four_argument_retrieve(monkeypatch):
     seen = []
 

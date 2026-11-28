@@ -152,6 +152,44 @@ def test_embed_weight_actually_changes_the_nugget_that_is_chosen():
     assert res[("g", 0.0)]["full_chunk"] == res[("g", 1.0)]["full_chunk"]  # full-chunk ignores w
 
 
+def test_sweep_ranks_each_query_once_however_many_weights(monkeypatch):
+    """#390: the BM25 chunk ranking does not depend on the weight, so it is not redone per weight."""
+    from nugget_rag import retriever
+
+    by = build_chunks_index(CHUNKS)
+    texts = sw.collect_texts(by, GOLD, top_k=5, match="exact")
+    cache = {t: [1.0, 0.5] for t in texts}
+    ranked_queries: list[str] = []
+    real = retriever.bm25_scores
+
+    def counting(query, texts):
+        ranked_queries.append(query)
+        return real(query, texts)
+
+    monkeypatch.setattr(retriever, "bm25_scores", counting)
+    sw.sweep(by, {"g": GOLD}, [0.0, 0.3, 0.5, 0.7, 1.0], sw.cached_embed_fn(cache), match="exact")
+    assert ranked_queries == [g["query"] for g in GOLD]
+
+
+def test_sweep_results_are_the_same_as_evaluating_each_weight_on_its_own():
+    from eval.evaluate import evaluate, pop_diagnostics
+
+    by = build_chunks_index(CHUNKS)
+    texts = sw.collect_texts(by, GOLD, top_k=5, match="exact")
+    cache = {t: [float(len(t) % 5), float(len(t) % 3 + 1)] for t in texts}
+    embed = sw.cached_embed_fn(cache)
+    weights = [0.0, 0.5, 1.0]
+    res = sw.sweep(by, {"g": GOLD}, weights, embed, match="exact")
+    for w in weights:
+        alone = pop_diagnostics(
+            evaluate(by, GOLD, top_k=5, embed_fn=embed, embed_weight=w, match="exact")
+        )
+        got = res[("g", w)]
+        for d in (alone, got):
+            d.pop("latency_ms")
+        assert got == alone
+
+
 def test_format_table_lists_every_run():
     by = build_chunks_index(CHUNKS)
     texts = sw.collect_texts(by, GOLD, top_k=5, match="exact")
