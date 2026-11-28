@@ -471,7 +471,7 @@ def test_main_empty_result_keeps_existing_out_gold_mode(tmp_path, monkeypatch, c
     assert exc.value.code == 1
     assert "[ERROR]" in capsys.readouterr().err
     assert out.read_text(encoding="utf-8") == '[{"keep": true}]'
-    assert not out.with_suffix(".tmp").exists()
+    assert not [p.name for p in tmp_path.iterdir() if p.name.endswith(".tmp")]
 
 
 @patch("scripts.fetch_papers.fetch_papers", return_value=[])
@@ -485,6 +485,42 @@ def test_main_empty_result_keeps_existing_out_papers_mode(_mock, tmp_path, monke
     assert exc.value.code == 1
     assert "[ERROR]" in capsys.readouterr().err
     assert out.read_text(encoding="utf-8") == '[{"keep": true}]'
+
+
+_CHUNK = {"paper_id": 1, "chunk_index": 0, "text": "日本語 chunk", "score": 0.5}
+
+
+@patch("scripts.fetch_papers.fetch_chunks_for_paper", return_value=[_CHUNK])
+@patch("scripts.fetch_papers.fetch_papers", return_value=[{"id": 1}])
+def test_main_writes_out_with_indent2_no_trailing_newline_and_no_tmp(
+    _papers, _chunks, tmp_path, monkeypatch
+):
+    """out の中身は indent=2・ensure_ascii=False・末尾改行なしで、tmp ファイルが残らない (#354)。"""
+    out = tmp_path / "sub" / "chunks.json"
+    monkeypatch.setattr("sys.argv", ["fetch_papers", "--out", str(out), "--chunk-mode", "small"])
+    fetch_papers_main()
+    assert out.read_bytes() == json.dumps([_CHUNK], ensure_ascii=False, indent=2).encode("utf-8")
+    assert [p.name for p in out.parent.iterdir()] == ["chunks.json"]
+
+
+@patch("scripts.fetch_papers.fetch_chunks_for_paper", return_value=[_CHUNK])
+@patch("scripts.fetch_papers.fetch_papers", return_value=[{"id": 1}])
+def test_main_write_failure_keeps_existing_out_and_leaves_no_tmp(
+    _papers, _chunks, tmp_path, monkeypatch
+):
+    """replace 直前に失敗しても既存 out は壊れず、tmp ファイルも残らない (#354)。"""
+    out = tmp_path / "chunks.json"
+    out.write_text('[{"keep": true}]', encoding="utf-8")
+    monkeypatch.setattr("sys.argv", ["fetch_papers", "--out", str(out), "--chunk-mode", "small"])
+
+    def _boom(*_a, **_kw):
+        raise OSError("disk full")
+
+    monkeypatch.setattr("os.replace", _boom)
+    with pytest.raises(OSError, match="disk full"):
+        fetch_papers_main()
+    assert out.read_text(encoding="utf-8") == '[{"keep": true}]'
+    assert [p.name for p in tmp_path.iterdir()] == ["chunks.json"]
 
 
 @patch("scripts.fetch_papers.fetch_chunks_for_paper")
