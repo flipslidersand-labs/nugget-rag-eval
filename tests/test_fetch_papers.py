@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import ssl
 from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError, URLError
 
@@ -923,6 +924,7 @@ _READ_ERRORS = [
     pytest.param(lambda: TimeoutError("timed out"), id="timeout"),
     pytest.param(lambda: ConnectionResetError("reset"), id="conn-reset"),
     pytest.param(lambda: http.client.IncompleteRead(b"par", 10), id="incomplete-read"),
+    pytest.param(lambda: ssl.SSLError("read failed"), id="ssl-error"),
 ]
 
 
