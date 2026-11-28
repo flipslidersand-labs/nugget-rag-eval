@@ -20,6 +20,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import time
@@ -57,6 +58,18 @@ def collect_texts(chunks_by_paper: dict, gold: list[dict], top_k: int, match: st
     # weight must be non-zero: 0 skips embed_fn (#239); the texts do not depend on its value
     evaluate(chunks_by_paper, gold, top_k=top_k, embed_fn=recorder, embed_weight=1.0, match=match)
     return list(seen)
+
+
+def cache_path_for(out_dir: Path, url: str, collection: str) -> Path:
+    """Cache file for one embedding service: vectors from another URL or collection never mix.
+
+    The name carries the first 16 hex digits of sha256(url + collection), so the URL itself
+    is not written to disk. A trailing ``/`` on the URL is ignored, as the client does.
+    Limit: the same URL and collection with a different model behind it is not detected.
+    """
+    ident = f"{url.rstrip('/')}\n{collection}"
+    fp = hashlib.sha256(ident.encode("utf-8")).hexdigest()[:16]
+    return out_dir / f"embed_cache.{fp}.json"
 
 
 def load_cache(path: Path | None) -> dict[str, list[float]]:
@@ -196,7 +209,12 @@ def main() -> None:
 
     from nugget_rag.embedder import EmbedError
 
-    cache_path = args.out_dir / "embed_cache.json"
+    if (args.out_dir / "embed_cache.json").exists():
+        print(
+            "[WARN] ignoring legacy embed_cache.json (no service fingerprint); delete it",
+            file=sys.stderr,
+        )
+    cache_path = cache_path_for(args.out_dir, args.embedding_url, args.embedding_collection)
     cache = load_cache(cache_path)
     client = build_embed_client(args)
     args.out_dir.mkdir(parents=True, exist_ok=True)

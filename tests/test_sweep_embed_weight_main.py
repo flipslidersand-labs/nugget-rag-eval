@@ -22,6 +22,7 @@ CHUNKS = [
     }
 ]
 GOLD = [{"arxiv_id": "2410.10071", "query": "alpha one", "answer_spans": ["Gamma three follows"]}]
+URL = "http://embed.invalid"
 
 
 class FakeClient:
@@ -58,7 +59,8 @@ def test_main_writes_summary_and_cache(env, monkeypatch, capsys):
     _run(monkeypatch, tmp_path, chunks, gold, "--weights", "0.0", "0.5")
     summary = json.loads((tmp_path / "out" / "summary.json").read_text(encoding="utf-8"))
     assert set(summary) == {"gold_w0.0", "gold_w0.5"}
-    assert json.loads((tmp_path / "out" / "embed_cache.json").read_text(encoding="utf-8"))
+    cache = sw.cache_path_for(tmp_path / "out", URL, "search-engine")
+    assert json.loads(cache.read_text(encoding="utf-8"))
     assert "gold | w |" in capsys.readouterr().out
     assert FakeClient.instances[0].url == "http://embed.invalid"
 
@@ -97,6 +99,54 @@ def test_main_resumes_from_existing_cache_without_calling_embed(env, monkeypatch
     _run(monkeypatch, tmp_path, chunks, gold, "--weights", "0.5")
     assert FakeClient.instances[0].calls
     assert FakeClient.instances[1].calls == []
+
+
+def _caches(tmp_path):
+    return sorted((tmp_path / "out").glob("embed_cache*.json"))
+
+
+def test_main_other_collection_does_not_reuse_the_cache(env, monkeypatch):
+    tmp_path, chunks, gold = env
+    _run(monkeypatch, tmp_path, chunks, gold, "--weights", "0.5")
+    (first,) = _caches(tmp_path)
+    before = first.read_bytes()
+    _run(monkeypatch, tmp_path, chunks, gold, "--weights", "0.5", "--embedding-collection", "other")
+    assert FakeClient.instances[1].calls  # embedded again, not served from the first cache
+    assert len(_caches(tmp_path)) == 2
+    assert first.read_bytes() == before
+
+
+def test_cache_path_ignores_trailing_slash_and_separates_collections(tmp_path):
+    a = sw.cache_path_for(tmp_path, URL, "c")
+    assert a == sw.cache_path_for(tmp_path, URL + "/", "c")
+    assert a != sw.cache_path_for(tmp_path, URL, "d")
+    assert a != sw.cache_path_for(tmp_path, "http://other.invalid", "c")
+    assert a.parent == tmp_path and a.name.startswith("embed_cache.") and a.suffix == ".json"
+
+
+def test_main_does_not_leak_the_embedding_host(env, monkeypatch, capsys):
+    tmp_path, chunks, gold = env
+    _run(monkeypatch, tmp_path, chunks, gold, "--weights", "0.5")
+    captured = capsys.readouterr()
+    out = tmp_path / "out"
+    assert "embed.invalid" not in captured.out + captured.err
+    assert "embed.invalid" not in (out / "summary.json").read_text(encoding="utf-8")
+    assert all("embed.invalid" not in p.name for p in out.iterdir())
+
+
+def test_main_warns_about_and_leaves_a_legacy_cache(env, monkeypatch, capsys):
+    tmp_path, chunks, gold = env
+    out = tmp_path / "out"
+    out.mkdir()
+    legacy = out / "embed_cache.json"
+    legacy.write_text('{"x": [9.0, 9.0]}', encoding="utf-8")
+    _run(monkeypatch, tmp_path, chunks, gold, "--weights", "0.5")
+    assert "[WARN] ignoring legacy embed_cache.json (no service fingerprint)" in (
+        capsys.readouterr().err
+    )
+    assert legacy.read_text(encoding="utf-8") == '{"x": [9.0, 9.0]}'
+    assert FakeClient.instances[0].calls  # the legacy vectors were not used
+    assert (out / "summary.json").exists()
 
 
 @pytest.mark.parametrize("which", ["chunks", "gold"])
@@ -183,7 +233,7 @@ def test_main_exits_on_corrupt_cache(env, monkeypatch, content):
     tmp_path, chunks, gold = env
     out = tmp_path / "out"
     out.mkdir()
-    cache = out / "embed_cache.json"
+    cache = sw.cache_path_for(out, URL, "search-engine")
     cache.write_text(content, encoding="utf-8")
     with pytest.raises(SystemExit) as exc:
         _run(monkeypatch, tmp_path, chunks, gold)
