@@ -19,7 +19,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 
-from eval.cli_helpers import load_json, non_negative_int, positive_int
+from eval.cli_helpers import load_json, non_negative_int, positive_int, write_json_atomic
 from eval.schema import validate_gold
 
 # Shared with nugget_rag.embedder: scheme/netloc validation, a redirect-refusing
@@ -280,7 +280,8 @@ def _api_url_type(v: str) -> str:
     stripped = v.rstrip("/")
     if "://" not in stripped:
         raise argparse.ArgumentTypeError(
-            f"Missing URL scheme for {stripped!r}. Did you mean 'http://{stripped}'?"
+            "Missing URL scheme (the value is not shown, it may carry credentials). "
+            "Did you mean 'http://<host>:<port>'?"
         )
     try:
         validate_url(stripped)
@@ -403,9 +404,7 @@ def main():
         sys.exit(1)
 
     out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_suffix(".tmp")
-    tmp.write_text(json.dumps(all_chunks, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(out)
+    write_json_atomic(out, all_chunks)
     print(f"Wrote {len(all_chunks)} chunks to {out}", file=sys.stderr)
 
     if failure_count > 0:

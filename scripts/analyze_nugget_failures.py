@@ -3,10 +3,11 @@
 For every gold item (searching only the gold paper's chunks, like evaluate.py):
 
   A retrieval miss   no top-k chunk contains the answer span (full-chunk misses too)
-  B split miss       a top-k chunk contains the span but no single sentence does
+  B split miss       a top-k chunk contains the span but neither a single sentence nor the
+                     selected sentences joined (as evaluate joins them) do
   C extraction miss  a sentence has the span but is not among the nugget sentences
-  D hit              a selected sentence contains the span (a span split across two selected
-                     adjacent sentences is still B here; evaluate counts it as a hit)
+  D hit              the selected sentences joined into the nugget text contain the span, so a
+                     span across two adjacent selected sentences is D, as in evaluate
 
 The sweep calls evaluate() with several nuggets_per_chunk / window values.
 Selection logic and the recall / token counting come from nugget_rag and eval.evaluate
@@ -46,12 +47,15 @@ def classify(
 
     Every top-k chunk containing a span is examined, as evaluate's nugget hit does (#327).
     Priority: D if any holder is a hit, else C (smallest rank over holders), else B, else A.
-    Judged per sentence: when two adjacent selected sentences together hold the span, evaluate
-    counts a hit (it joins them) but this stays B, so the D total can be below hits['nugget'].
+    D is judged on the joined nugget text (``sel.text``, the string evaluate scores), so a span
+    across two adjacent selected sentences is D as in evaluate; the seam between non-adjacent
+    picks keeps a span from matching across it. C and B are judged per sentence.
     """
     best_rank: int | None = None
     found_span_chunk = False
     for sel in select_nuggets(chunks, query, top_k, per_chunk):
+        if span_in(sel.text, spans, normalize):
+            return "D", None  # before the raw-chunk check: the join can hold a span the chunk lacks
         if not span_in(sel.chunk["text"], spans, normalize):
             continue
         found_span_chunk = True
@@ -59,8 +63,6 @@ def classify(
         holding = [i for i, s in enumerate(sentences) if span_in(s, spans, normalize)]
         if not holding:
             continue  # B in this chunk; a later holder may still be C or D
-        if any(span_in(sentences[i], spans, normalize) for i in sel.indices):
-            return "D", None
         scores = bm25_scores(query, sentences)
         order = sorted(range(len(sentences)), key=lambda i: scores[i], reverse=True)
         rank = min(order.index(i) for i in holding) + 1
