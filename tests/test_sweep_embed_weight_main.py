@@ -171,6 +171,12 @@ def test_main_exits_when_gold_and_chunks_do_not_match(env, monkeypatch):
         '{"a": [1.0, "x"]}',
         '{"a": [true]}',
         '{"a": []}',
+        # json.loads accepts these non-standard literals; they would make similarity NaN (#305)
+        '{"a": [1.0, NaN]}',
+        '{"a": [Infinity, 1.0]}',
+        '{"a": [1.0, -Infinity]}',
+        '{"a": [1e999]}',
+        '{"a": [1' + "0" * 400 + "]}",  # int too large for a float
     ],
 )
 def test_main_exits_on_corrupt_cache(env, monkeypatch, content):
