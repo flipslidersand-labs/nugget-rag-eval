@@ -221,12 +221,20 @@ def evaluate(
     estimator: str | None = None,
     nugget_window: int | None = None,
     match: str | None = None,
+    ranking_cache: dict[tuple, tuple[list[dict], float]] | None = None,
 ) -> dict:
     """Run every retrieval mode over *gold* and return recall / MRR / tokens per mode.
 
     Settings come from *config* (default ``EvalConfig()``). The keyword arguments ``top_k``,
     ``embed_weight``, ``estimator``, ``nugget_window`` and ``match`` are the old way to set the
     same fields; they fold into a config, and mixing them with *config* raises ValueError.
+
+    *ranking_cache* lets a caller that runs evaluate() many times over the same
+    *chunks_by_paper* (e.g. a sweep of ``embed_weight``) share the BM25 chunk ranking, which
+    does not depend on the settings. Pass one dict to every call: it maps ``(paper key, query)``
+    to ``(ranking, seconds it took)``, and a reused ranking adds the same seconds to the
+    latency of the modes using it, so latencies stay comparable between calls (#390). Do not
+    share it between calls with different *chunks_by_paper*. Default None: rank every query.
     """
     cfg = _fold_legacy(
         config,
@@ -274,9 +282,15 @@ def evaluate(
         # of them, so every mode's latency is what it costs on its own (#390).
         ranked, rank_time = None, 0.0
         if any(m.uses_ranking for m in MODES):
-            t0 = time.perf_counter()
-            ranked = rank_chunks(chunks, query)
-            rank_time = time.perf_counter() - t0
+            cached = ranking_cache.get((key, query)) if ranking_cache is not None else None
+            if cached is not None:
+                ranked, rank_time = cached
+            else:
+                t0 = time.perf_counter()
+                ranked = rank_chunks(chunks, query)
+                rank_time = time.perf_counter() - t0
+                if ranking_cache is not None:
+                    ranking_cache[(key, query)] = (ranked, rank_time)
 
         for mode in MODES:
             embed_spent = 0.0
