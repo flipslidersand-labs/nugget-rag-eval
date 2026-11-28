@@ -9,6 +9,7 @@ error type (EmbedError / FetchError). Standard library only (ADR-002).
 from __future__ import annotations
 
 import http.client
+import ssl
 import time
 from collections.abc import Callable
 from urllib.error import HTTPError, URLError
@@ -20,8 +21,12 @@ _ALLOWED_SCHEMES = frozenset({"http", "https"})
 _RETRY_AFTER_MAX = 30  # seconds; upper bound honoured from a Retry-After header
 _RETRYABLE_4XX = frozenset({408, 429})
 
-# Errors raised by read() after the headers arrived (timeout / disconnect / truncated body).
-READ_ERRORS = (TimeoutError, ConnectionError, http.client.HTTPException)
+# Errors raised while reading the response (timeout / disconnect / truncated body / TLS failure
+# mid-body). ssl.SSLError is listed on its own instead of the broader OSError so that unrelated
+# OSErrors (file I/O, ...) are not swallowed. A TLS failure while connecting or sending is
+# already covered because urllib wraps it in URLError; one raised while reading the status line
+# or body is not wrapped, hence the explicit entry.
+READ_ERRORS = (TimeoutError, ConnectionError, http.client.HTTPException, ssl.SSLError)
 # HTTPError is a URLError subclass; request_with_retry handles it first.
 RETRYABLE_EXCEPTIONS = (URLError, *READ_ERRORS)
 
@@ -61,7 +66,7 @@ class _NoRedirectHandler(HTTPRedirectHandler):
         raise HTTPError(
             req.full_url,
             code,
-            f"Redirect to {newurl!r} refused: redirects are disabled to avoid "
+            "Redirect refused (target URL not shown): redirects are disabled to avoid "
             "forwarding credentials to unverified hosts",
             headers,
             fp,

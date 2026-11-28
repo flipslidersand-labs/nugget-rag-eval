@@ -121,7 +121,8 @@ class EmbedClient:
 
         Accepts responses with either a ``"vectors"`` or ``"embeddings"`` key so
         that the client tolerates both the current and legacy service schema.
-        Retries up to max_retries times on URLError, 5xx HTTPError, or OSError/HTTPException raised while reading.
+        Retries up to max_retries times on URLError, 5xx HTTPError, or
+        TimeoutError/ConnectionError/HTTPException/ssl.SSLError raised while reading.
         4xx errors are raised immediately without retrying.
 
         Raises:
