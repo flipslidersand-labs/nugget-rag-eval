@@ -120,7 +120,7 @@ def main() -> None:
     try:
         review = parse_review(review_text)
         kept, report = apply_review(gold, review, args.allow_unjudged)
-    except ReviewError as exc:
+    except ValueError as exc:  # ReviewError, and int() of an over-long item number
         sys.exit(f"[ERROR] {exc}")
 
     print(summarize(report, len(gold), len(kept)))
