@@ -150,6 +150,29 @@ def test_percentile_nearest_rank():
     assert percentile(vals, 95) == 95.0
 
 
+def test_percentile_boundaries_and_float_pct():
+    # n=1: every pct returns the only value.
+    for pct in (0, 50, 95, 99, 100):
+        assert percentile([7.0], pct) == 7.0
+    # pct=0 -> first (min), pct=100 -> last (max), regardless of input order.
+    assert percentile([3.0, 1.0, 2.0], 0) == 1.0
+    assert percentile([3.0, 1.0, 2.0], 100) == 3.0
+    # n divisible vs not divisible by the pct step: rank = ceil(n * pct / 100).
+    ten = [float(i) for i in range(1, 11)]
+    assert percentile(ten, 50) == 5.0  # 10 * 50 / 100 = 5 exactly
+    assert percentile(ten, 95) == 10.0  # ceil(9.5) = 10
+    assert percentile(ten, 99) == 10.0
+    seven = [float(i) for i in range(1, 8)]
+    assert percentile(seven, 50) == 4.0  # ceil(3.5) = 4
+    # float pct must not be pushed over an integer rank by rounding error.
+    hundred = [float(i) for i in range(1, 101)]
+    assert percentile(hundred, 50.0) == 50.0
+    assert percentile(hundred, 99.9) == 100.0
+    assert percentile(hundred, 99.0) == 99.0
+    thousand = [float(i) for i in range(1, 1001)]
+    assert percentile(thousand, 99.9) == 999.0
+
+
 def test_evaluate_reports_latency_without_embed():
     pid = ARXIV_MAP["2410.10071"]
     chunks = {pid: [{"paper_id": pid, "text": "alpha beta gamma"}]}

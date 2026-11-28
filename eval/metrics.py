@@ -6,6 +6,7 @@ Pure functions shared by evaluate / check_regression / scripts. Imports nothing 
 
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 
@@ -71,5 +72,5 @@ def percentile(values: list[float], pct: float) -> float:
     if not values:
         return 0.0
     ordered = sorted(values)
-    rank = max(1, -(-len(ordered) * pct // 100))  # ceil without math import
-    return ordered[int(rank) - 1]
+    rank = max(1, math.ceil(len(ordered) * pct / 100))
+    return ordered[rank - 1]
