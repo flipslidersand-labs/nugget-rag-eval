@@ -141,6 +141,17 @@ def test_main_missing_arxiv_id_exits_with_error_not_traceback(monkeypatch, tmp_p
     assert str(exc.value.code).startswith("[ERROR]") and "no arxiv_id" in str(exc.value.code)
 
 
+def test_main_review_number_beyond_int_limit_exits_with_error_not_traceback(monkeypatch, tmp_path):
+    """A review line whose number has more digits than int() accepts (> 4300) is a ValueError
+    from parse_review; it must still end as [ERROR] + exit, not a traceback."""
+    g, r = _files(tmp_path)
+    r.write_text("1" * 5000 + ". 2410.10071 ○\n", encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["apply", str(r), "--gold", str(g)])
+    with pytest.raises(SystemExit) as exc:
+        ar.main()
+    assert str(exc.value.code).startswith("[ERROR] ")
+
+
 def test_main_invalid_gold_schema_exits_with_error(monkeypatch, tmp_path):
     g, r = tmp_path / "gold.json", tmp_path / "review.txt"
     g.write_text(json.dumps([{"arxiv_id": "2410.10071", "query": "q", "answer_spans": []}]))
@@ -149,3 +160,15 @@ def test_main_invalid_gold_schema_exits_with_error(monkeypatch, tmp_path):
     with pytest.raises(SystemExit) as exc:
         ar.main()
     assert str(exc.value.code).startswith("[ERROR]") and "answer_spans" in str(exc.value.code)
+
+
+def test_main_invalid_gold_schema_error_names_the_gold_file(monkeypatch, tmp_path):
+    """#313/#340: the schema error names which gold file is wrong, in the shared `gold=<name>:` form."""
+    g, r = tmp_path / "my_gold.json", tmp_path / "review.txt"
+    g.write_text(json.dumps([{"arxiv_id": "2410.10071", "query": "q", "answer_spans": []}]))
+    r.write_text("1. 2410.10071 ○\n", encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["apply", str(r), "--gold", str(g)])
+    with pytest.raises(SystemExit) as exc:
+        ar.main()
+    assert str(exc.value.code).startswith(f"[ERROR] gold={g}: ")
+    assert "answer_spans" in str(exc.value.code)

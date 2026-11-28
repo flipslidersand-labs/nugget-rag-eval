@@ -804,6 +804,17 @@ def test_main_invalid_gold_set_schema_prints_error_and_exits_1(tmp_path):
     assert "Traceback" not in result.stderr
 
 
+def test_main_invalid_gold_set_schema_error_names_the_gold_file(tmp_path):
+    """#313/#340: the schema error names which gold file is wrong, in the shared `gold=<name>:` form."""
+    bad = tmp_path / "my_gold.json"
+    bad.write_text('[{"paper_id": 1, "answer_spans": ["span"]}]', encoding="utf-8")
+    result = _run_main("--gold-set", str(bad))
+    assert result.returncode == 1
+    assert result.stderr.startswith(f"[ERROR] gold={bad}: ")
+    assert "query" in result.stderr
+    assert "Traceback" not in result.stderr
+
+
 def test_main_bare_api_url_prints_error_and_exits_2():
     """スキーム省略の --api-url (localhost:8020) → argparse error, exit 2."""
     result = _run_main("--api-url", "localhost:8020", "--gold-set", "/dummy")
