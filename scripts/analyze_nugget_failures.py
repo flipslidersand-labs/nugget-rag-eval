@@ -54,11 +54,11 @@ def classify(
     best_rank: int | None = None
     found_span_chunk = False
     for sel in select_nuggets(chunks, query, top_k, per_chunk):
+        if span_in(sel.text, spans, normalize):
+            return "D", None  # before the raw-chunk check: the join can hold a span the chunk lacks
         if not span_in(sel.chunk["text"], spans, normalize):
             continue
         found_span_chunk = True
-        if span_in(sel.text, spans, normalize):
-            return "D", None
         sentences = sel.sentences
         holding = [i for i, s in enumerate(sentences) if span_in(s, spans, normalize)]
         if not holding:

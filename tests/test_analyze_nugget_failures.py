@@ -79,6 +79,20 @@ def test_D_count_matches_evaluate_for_a_span_across_adjacent_selected_sentences(
     assert classes["D"] == result["hits"]["nugget"] == 1
 
 
+def test_D_when_only_the_joined_nugget_text_holds_the_span_not_the_raw_chunk():
+    # the chunk separates the sentences with a newline, the gold span uses one space: evaluate
+    # hits on the joined nugget text, so classify must not stop at the raw-chunk check (#327)
+    by = _by("Alpha is here.\nRule is key. Filler one.")
+    gold = _gold("alpha rule key", "here. Rule")
+    assert af.classify(by[PID], "alpha rule key", gold[0]["answer_spans"], 5, 2, False) == (
+        "D",
+        None,
+    )
+    classes, _ = af.classify_all(by, gold, per_chunk=2)
+    result = evaluate(by, gold, EvalConfig(nuggets_per_chunk=2))
+    assert classes["D"] == result["hits"]["nugget"] == 1
+
+
 def test_no_false_D_across_the_seam_of_non_adjacent_selected_sentences():
     # sentences 0 and 2 are selected; the punctuation-only sentence 1 between them is dropped by
     # the normalized match, so a plain join would hold "crossing rule. Rule is" (#301, #327).
