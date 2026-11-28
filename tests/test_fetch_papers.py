@@ -800,6 +800,17 @@ def test_main_bare_api_url_prints_error_and_exits_2():
     assert "did you mean" in result.stderr.lower() or "http://" in result.stderr
 
 
+def test_main_scheme_less_api_url_does_not_echo_secrets():
+    """スキーム省略 + userinfo/クエリ付きの --api-url は値を stderr に出さない (#271)。"""
+    result = _run_main(
+        "--api-url", "user:s3cret@example.com:8020/p?token=abc123", "--gold-set", "/d"
+    )
+    assert result.returncode == 2
+    assert "Missing URL scheme" in result.stderr
+    for secret in ("s3cret", "abc123", "example.com"):
+        assert secret not in result.stderr
+
+
 def test_main_invalid_url_scheme_exits_2():
     """非 http(s) スキームの --api-url → argparse error, exit 2."""
     result = _run_main("--api-url", "ftp://localhost:8020", "--gold-set", "/dummy")

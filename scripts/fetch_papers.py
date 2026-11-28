@@ -280,7 +280,8 @@ def _api_url_type(v: str) -> str:
     stripped = v.rstrip("/")
     if "://" not in stripped:
         raise argparse.ArgumentTypeError(
-            f"Missing URL scheme for {stripped!r}. Did you mean 'http://{stripped}'?"
+            "Missing URL scheme (the value is not shown, it may carry credentials). "
+            "Did you mean 'http://<host>:<port>'?"
         )
     try:
         validate_url(stripped)
