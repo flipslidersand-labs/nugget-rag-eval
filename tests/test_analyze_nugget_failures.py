@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from eval.evaluate import evaluate
+from eval.evaluate import EvalConfig, evaluate
 from eval.schema import build_chunks_index
 from nugget_rag.paper_registry import ARXIV_MAP
 from nugget_rag.retriever import NuggetSelection, retrieve_full_chunk
@@ -49,10 +49,48 @@ def test_A_when_no_top_chunk_has_the_span():
     assert classes == {"A": 1}
 
 
-def test_B_when_the_span_straddles_two_sentences():
+def test_B_when_the_span_straddles_two_sentences_and_only_one_is_selected():
     by = _by("The zebra crossing. Rule is key. " + FILLER)
-    classes, _ = af.classify_all(by, _gold("zebra crossing rule", "crossing. Rule is"))
+    classes, _ = af.classify_all(by, _gold("zebra crossing rule", "crossing. Rule is"), per_chunk=1)
     assert classes == {"B": 1}
+
+
+def test_D_when_the_span_straddles_two_adjacent_selected_sentences():
+    # evaluate joins the selected sentences into the nugget text, so this is a hit (#327)
+    by = _by("The zebra crossing. Rule is key. " + FILLER)
+    gold = _gold("zebra crossing rule", "crossing. Rule is")
+    assert af.classify(by[PID], "zebra crossing rule", gold[0]["answer_spans"], 5, 2, False) == (
+        "D",
+        None,
+    )
+    classes, _ = af.classify_all(by, gold, per_chunk=2)
+    assert classes == {"D": 1}
+    assert evaluate(by, gold, EvalConfig(nuggets_per_chunk=2))["hits"]["nugget"] == 1
+
+
+def test_D_count_matches_evaluate_for_a_span_across_adjacent_selected_sentences():
+    gold = [
+        *_gold("zebra crossing rule", "crossing. Rule is"),  # D via the join
+        *_gold("zebra crossing rule", "no such answer anywhere"),  # A
+    ]
+    by = _by("The zebra crossing. Rule is key. " + FILLER)
+    classes, _ = af.classify_all(by, gold, per_chunk=2)
+    result = evaluate(by, gold, EvalConfig(nuggets_per_chunk=2))
+    assert classes["D"] == result["hits"]["nugget"] == 1
+
+
+def test_no_false_D_across_the_seam_of_non_adjacent_selected_sentences():
+    # sentences 0 and 2 are selected; the punctuation-only sentence 1 between them is dropped by
+    # the normalized match, so a plain join would hold "crossing rule. Rule is" (#301, #327).
+    by = _by("Zebra crossing rule. ... Rule is key. Filler one here. Filler two here.")
+    gold = _gold("zebra crossing rule", "crossing rule. Rule is")
+    assert af.classify(by[PID], "zebra crossing rule", gold[0]["answer_spans"], 5, 2, True) == (
+        "B",
+        None,
+    )
+    classes, _ = af.classify_all(by, gold, per_chunk=2, normalize=True)
+    result = evaluate(by, gold, EvalConfig(nuggets_per_chunk=2, match="normalized"))
+    assert classes == {"B": 1} and result["hits"]["nugget"] == 0
 
 
 def test_C_when_the_answer_sentence_is_ranked_below_the_cut_and_reports_its_rank():
@@ -116,9 +154,10 @@ def test_C_beats_B_and_reports_the_best_rank_over_all_holders():
     by = _by(
         chunk("Zeta omega closes.", 5),
         chunk("Theta sigma closes.", 3),
-        "Alpha beta. Straddles here. " + FILLER,
+        # the three query-matching sentences fill the nugget slots; the straddling pair is not picked
+        "Alpha beta one. Alpha beta two. Alpha beta three. Straddles here. Then more. " + FILLER,
     )
-    gold = _gold_spans("alpha beta", "Zeta omega closes", "Theta sigma closes", "beta. Straddles")
+    gold = _gold_spans("alpha beta", "Zeta omega closes", "Theta sigma closes", "here. Then")
     cls, rank = af.classify(by[PID], "alpha beta", gold[0]["answer_spans"], 5, 3, False)
     assert (cls, rank) == ("C", 4)
     classes, c_rank = af.classify_all(by, gold, per_chunk=3)
