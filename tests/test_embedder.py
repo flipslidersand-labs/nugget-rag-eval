@@ -466,6 +466,21 @@ def test_read_timeout_exhausted_raises_embed_error(mock_open, mock_sleep):
 
 @patch("nugget_rag.http_util.time.sleep")
 @patch("nugget_rag.embedder.urlopen")
+def test_read_ssl_error_exhausted_raises_embed_error(mock_open, mock_sleep):
+    """read() 中の ssl.SSLError は他の read エラーと同じく再試行し、使い切ったら EmbedError。"""
+    import ssl
+
+    from nugget_rag.embedder import EmbedError
+
+    mock_open.side_effect = lambda *a, **k: _read_raises_cm(ssl.SSLError("read failed"))
+    with pytest.raises(EmbedError, match="failed after 2 retries"):
+        EmbedClient("http://localhost:9092", max_retries=2).embed(["a"])
+    assert mock_open.call_count == 3
+    assert mock_sleep.call_count == 2
+
+
+@patch("nugget_rag.http_util.time.sleep")
+@patch("nugget_rag.embedder.urlopen")
 def test_read_incomplete_retries_then_succeeds(mock_open, mock_sleep):
     import http.client
 

@@ -41,7 +41,7 @@ from eval.evaluate import (
     load_gold,
     pop_diagnostics,
 )
-from nugget_rag.embedder import validate_vectors
+from nugget_rag.embedder import EmbedError, validate_vectors
 
 BATCH = 128  # texts per embedding request (the client allows up to 256)
 
@@ -74,12 +74,13 @@ def load_cache(path: Path | None) -> dict[str, list[float]]:
     if not isinstance(cache, dict):
         sys.exit(f"[ERROR] cache file is corrupt: {path} (expected a JSON object)")
     for key, vec in cache.items():
-        if not (
-            isinstance(vec, list)
-            and vec
-            and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in vec)
-        ):
-            sys.exit(f"[ERROR] cache file is corrupt: {path} (entry {key[:60]!r} is not a vector)")
+        try:
+            # Same check as for API responses: non-empty list of finite numbers (#305).
+            validate_vectors([vec])
+        except EmbedError as exc:
+            sys.exit(
+                f"[ERROR] cache file is corrupt: {path} (entry {key[:60]!r} is not a vector: {exc})"
+            )
     return cache
 
 
@@ -135,10 +136,17 @@ def sweep(
     match: str = "normalized",
 ) -> dict[tuple[str, float], dict]:
     out = {}
+    ranking_cache: dict = {}  # the BM25 chunk ranking does not depend on the weight (#390)
     for gname, gold in golds.items():
         for i, w in enumerate(weights):
             out[(gname, w)] = evaluate(
-                chunks_by_paper, gold, top_k=top_k, embed_fn=embed_fn, embed_weight=w, match=match
+                chunks_by_paper,
+                gold,
+                top_k=top_k,
+                embed_fn=embed_fn,
+                embed_weight=w,
+                match=match,
+                ranking_cache=ranking_cache,
             )
             if i == 0:  # coverage does not depend on the weight: show it once per gold
                 for line in format_diagnostics(out[(gname, w)], prefix=f"[gold={gname}] "):
