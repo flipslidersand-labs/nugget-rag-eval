@@ -137,19 +137,14 @@ def _normalize(scores: list[float]) -> list[float]:
     return [(s - lo) / (hi - lo) for s in scores]
 
 
-def top_nugget_indices(
+def rank_sentences(
     query: str,
     sentences: list[str],
-    top_k: int = 2,
     embed_weight: float = 0.5,
     query_vec: list[float] | None = None,
     sent_vecs: list[list[float]] | None = None,
-    window: int = 0,
 ) -> list[int]:
-    """Return indices (document order) of the top-k sentences most relevant to query.
-
-    ``window`` adds that many neighbouring sentences on each side of every
-    selected sentence (0 = off, behaviour unchanged). Output stays in document order.
+    """Return every sentence index, best first (ties keep the input order) (#248).
 
     When ``query_vec`` and ``sent_vecs`` are provided, scores are a weighted blend of
     BM25 and cosine similarity (embed_weight controls the embedding contribution).
@@ -175,13 +170,34 @@ def top_nugget_indices(
     else:
         combined = bm25
 
-    # Select top-k indices by score
-    top_indices = sorted(range(len(combined)), key=lambda i: combined[i], reverse=True)[:top_k]
-    # Sort indices back to original order to preserve context flow
-    selected = set(top_indices)
-    for i in top_indices:
-        selected.update(j for j in range(i - window, i + window + 1) if 0 <= j < len(sentences))
+    return sorted(range(len(combined)), key=lambda i: combined[i], reverse=True)
+
+
+def expand_window(picks: list[int], window: int, n: int) -> list[int]:
+    """Add ``window`` neighbours on each side of every pick; document order, within 0..n-1 (#248)."""
+    selected = set(picks)
+    for i in picks:
+        selected.update(j for j in range(i - window, i + window + 1) if 0 <= j < n)
     return sorted(selected)
+
+
+def top_nugget_indices(
+    query: str,
+    sentences: list[str],
+    top_k: int = 2,
+    embed_weight: float = 0.5,
+    query_vec: list[float] | None = None,
+    sent_vecs: list[list[float]] | None = None,
+    window: int = 0,
+) -> list[int]:
+    """Return indices (document order) of the top-k sentences most relevant to query.
+
+    ``window`` adds that many neighbouring sentences on each side of every
+    selected sentence (0 = off, behaviour unchanged). Output stays in document order.
+    Scoring is :func:`rank_sentences` (BM25, or BM25 + embedding when both vectors are given).
+    """
+    order = rank_sentences(query, sentences, embed_weight, query_vec, sent_vecs)
+    return expand_window(order[:top_k], window, len(sentences))
 
 
 def top_nuggets(query: str, sentences: list[str], *args, **kwargs) -> list[str]:

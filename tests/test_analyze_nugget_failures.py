@@ -11,7 +11,7 @@ import pytest
 from eval.evaluate import EvalConfig, evaluate
 from eval.schema import build_chunks_index
 from nugget_rag.paper_registry import ARXIV_MAP
-from nugget_rag.retriever import NuggetSelection, retrieve_full_chunk
+from nugget_rag.retriever import retrieve_full_chunk
 from scripts import analyze_nugget_failures as af
 
 PID = ARXIV_MAP["2410.10071"]
@@ -135,6 +135,50 @@ def test_C_rank_bucket_boundaries(rank, bucket):
     assert classes == {"C": 1} and c_rank == {bucket: 1}
 
 
+@pytest.mark.parametrize("window, expected", [(0, "C"), (1, "D")])
+def test_window_decides_C_or_D_like_evaluate(window, expected):
+    # #248: sentences 1-3 are picked (per_chunk=3); the answer sentence 4 is only their neighbour,
+    # so it is a hit exactly when the window pulls it into the nugget text.
+    text = "Alpha beta gamma one. Alpha beta two. Alpha beta three. Alpha beta four. Zeta omega closes."
+    by = _by(text)
+    gold = _gold("alpha beta", "Zeta omega closes")
+    cls, _ = af.classify(by[PID], "alpha beta", gold[0]["answer_spans"], 5, 3, False, window=window)
+    assert cls == expected
+    classes, _ = af.classify_all(by, gold, per_chunk=3, window=window)
+    result = evaluate(by, gold, EvalConfig(nuggets_per_chunk=3, nugget_window=window))
+    assert classes["D"] == result["hits"]["nugget"] == (1 if expected == "D" else 0)
+
+
+def _hybrid_embed(texts):
+    """Fake embeddings: the query and "number0" point along x, the answer sentence is close."""
+    vecs = []
+    for t in texts:
+        if t == "alpha beta" or "number0" in t:
+            vecs.append([1.0, 0.0])
+        elif "Zeta" in t:
+            vecs.append([1.0, 0.1])
+        else:
+            vecs.append([0.0, 1.0])
+    return vecs
+
+
+def test_C_rank_follows_the_hybrid_ranking_not_a_fresh_bm25_one():
+    # BM25 puts the answer sentence last (rank 5: it shares no query word); embeddings put it
+    # 2nd behind number0. per_chunk=1 picks number0 only, so the answer sentence is C either way.
+    decoys = [f"Alpha beta number{i}." for i in range(4)]
+    by = _by(" ".join([*decoys, "Zeta omega closes."]))
+    spans = ["Zeta omega closes"]
+    assert af.classify(by[PID], "alpha beta", spans, 5, 1, False) == ("C", 5)
+    got = af.classify(
+        by[PID], "alpha beta", spans, 5, 1, False, embed_fn=_hybrid_embed, embed_weight=1.0
+    )
+    assert got == ("C", 2)
+    _, c_rank = af.classify_all(
+        by, _gold("alpha beta", spans[0]), per_chunk=1, embed_fn=_hybrid_embed, embed_weight=1.0
+    )
+    assert c_rank == {"<=5": 1}
+
+
 def _gold_spans(query, *spans):
     return [{"arxiv_id": "2410.10071", "query": query, "answer_spans": list(spans)}]
 
@@ -210,9 +254,11 @@ def test_D_count_matches_evaluate_on_the_committed_fixtures():
     by = build_chunks_index(json.loads((root / "chunks_test.json").read_text()))
     gold = json.loads((root / "gold_test.json").read_text())
     for normalize in (False, True):
-        classes, _ = af.classify_all(by, gold, normalize=normalize)
-        result = evaluate(by, gold, match="normalized" if normalize else "exact")
-        assert classes["D"] == result["hits"]["nugget"]
+        for window in (0, 1):
+            classes, _ = af.classify_all(by, gold, normalize=normalize, window=window)
+            config = EvalConfig(match="normalized" if normalize else "exact", nugget_window=window)
+            result = evaluate(by, gold, config)
+            assert classes["D"] == result["hits"]["nugget"]
 
 
 def test_only_the_gold_paper_is_searched():
@@ -291,7 +337,7 @@ def test_classify_uses_the_retriever_selection(monkeypatch):
     real = af.select_nuggets
 
     def pick_nothing(*a, **kw):
-        return [NuggetSelection(s.chunk, s.sentences, []) for s in real(*a, **kw)]
+        return [s._replace(indices=[]) for s in real(*a, **kw)]
 
     monkeypatch.setattr(af, "select_nuggets", pick_nothing)
     cls, rank = af.classify(by[PID], "zebra crossing rule", spans, 5, 3, False)

@@ -389,3 +389,15 @@ def test_select_nuggets_matches_retrieve_nuggets(embed_fn, window):
     for sel, res in zip(sels, results):
         assert sel.sentences == split_sentences(sel.chunk["text"])
         assert res == {**sel.chunk, "nugget": _join_nuggets(sel.sentences, sel.indices)}
+
+
+@pytest.mark.parametrize("window", [0, 1])
+@pytest.mark.parametrize("embed_fn", [None, _fake_embed])
+def test_select_nuggets_order_is_the_ranking_the_picks_come_from(embed_fn, window):
+    """#248: ``order`` ranks every sentence best first; the picks are its top slice (+ window)."""
+    kw = {"top_k": 3, "nuggets_per_chunk": 2, "embed_fn": embed_fn, "window": window}
+    for sel in select_nuggets(CHUNKS, "nugget span extraction", **kw):
+        assert sorted(sel.order) == list(range(len(sel.sentences)))
+        assert set(sel.order[:2]) <= set(sel.indices)
+        if window == 0:
+            assert sel.indices == sorted(sel.order[:2])
