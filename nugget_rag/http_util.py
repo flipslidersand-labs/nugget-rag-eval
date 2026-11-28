@@ -66,7 +66,7 @@ class _NoRedirectHandler(HTTPRedirectHandler):
         raise HTTPError(
             req.full_url,
             code,
-            f"Redirect to {newurl!r} refused: redirects are disabled to avoid "
+            "Redirect refused (target URL not shown): redirects are disabled to avoid "
             "forwarding credentials to unverified hosts",
             headers,
             fp,

@@ -186,8 +186,22 @@ def test_read_capped_ignores_bad_or_oversized_content_length():
 def test_urlopen_refuses_redirects():
     from nugget_rag.http_util import _NoRedirectHandler
 
-    with pytest.raises(HTTPError, match="Redirect to .* refused"):
+    with pytest.raises(HTTPError, match="Redirect refused"):
         _NoRedirectHandler().redirect_request(
             MagicMock(full_url="http://a/"), None, 302, "Found", {}, "http://evil/"
         )
     assert callable(urlopen)
+
+
+def test_redirect_refusal_does_not_echo_target_url():
+    """Redirect 先 URL の userinfo / クエリ / フラグメントをメッセージに出さない (#271)。"""
+    from nugget_rag.http_util import _NoRedirectHandler
+
+    target = "http://user:s3cret@example.com/p?token=abc123#frag-secret"
+    with pytest.raises(HTTPError) as excinfo:
+        _NoRedirectHandler().redirect_request(
+            MagicMock(full_url="http://a/"), None, 302, "Found", {}, target
+        )
+    message = str(excinfo.value.msg) + str(excinfo.value)
+    for secret in ("s3cret", "user:", "abc123", "frag-secret", "example.com"):
+        assert secret not in message
