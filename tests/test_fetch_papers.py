@@ -726,6 +726,16 @@ def test_fetch_chunks_wrong_value_types_raise_fetch_error(mock_open, item):
         fetch_chunks_for_paper("http://api", paper_id=1, query="test")
 
 
+@pytest.mark.parametrize("score", ["NaN", "Infinity", "-Infinity", "1e999", "1" + "0" * 400])
+@patch("scripts.fetch_papers.urlopen")
+def test_fetch_chunks_non_finite_score_raises_fetch_error(mock_open, score):
+    """json.loads は NaN / Infinity を読める。score が有限でなければ FetchError (#305)。"""
+    body = ('{"results": [{"chunk_index": 0, "snippet": "t", "score": ' + score + "}]}").encode()
+    mock_open.return_value = _cm(body).return_value
+    with pytest.raises(FetchError, match="Malformed search response"):
+        fetch_chunks_for_paper("http://api", paper_id=1, query="test")
+
+
 @pytest.mark.parametrize("chunk_mode", ["small", "large"])
 @patch("scripts.fetch_papers.urlopen")
 def test_fetch_per_query_wrong_value_types_counted_and_continues(mock_open, chunk_mode, capsys):
