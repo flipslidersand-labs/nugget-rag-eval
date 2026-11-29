@@ -228,6 +228,15 @@ def test_threshold_above_one_rejected_at_argparse(tmp_path):
     assert "must be in [0, 1]" in result.stderr
 
 
+@pytest.mark.parametrize("flag", ["--threshold", "--max-drop"])
+def test_nan_rejected_at_argparse(tmp_path, flag):
+    """NaN の --threshold / --max-drop は argparse エラー (exit 2)。比較が常に偽になり PASS するのを防ぐ。"""
+    c_path, g_path = _passing_data(tmp_path)
+    result = _run_main(["--chunks", str(c_path), "--gold", str(g_path), flag, "nan"])
+    assert result.returncode == 2
+    assert "must be in [0, 1]" in result.stderr
+
+
 def test_top_k_zero_rejected_at_argparse(tmp_path):
     """--top-k 0 は argparse エラー (exit 2)。空 retrieval による偽 FAIL を防ぐ。"""
     c_path, g_path = _passing_data(tmp_path)
@@ -293,6 +302,65 @@ def test_chunks_missing_text_exits_with_error(tmp_path):
     result = _run_main(["--chunks", str(c_path), "--gold", str(g_path)])
     assert result.returncode != 0
     assert "[ERROR]" in result.stderr
+
+
+def _unmatched_data(tmp_path):
+    """chunks は 2410.10071 だけ、gold は 2508.11836 だけ (gold の paper キーが全件 chunks に無い)。"""
+    c_path, g_path = tmp_path / "chunks.json", tmp_path / "gold.json"
+    _write_json(
+        c_path,
+        [{"paper_id": ARXIV_MAP["2410.10071"], "text": "chunk body", "nugget": "chunk body"}],
+    )
+    _write_json(
+        g_path,
+        [{"arxiv_id": "2508.11836", "query": "SECRET-QUERY", "answer_spans": ["SECRET-SPAN"]}],
+    )
+    return c_path, g_path
+
+
+@pytest.mark.parametrize("extra", [[], ["--advisory"]])
+def test_gold_keys_all_missing_from_chunks_exits_with_error(tmp_path, extra):
+    """gold の paper キーが全件 chunks に無いと [ERROR] + exit 1 (traceback も [PASS] も出さない)。"""
+    c_path, g_path = _unmatched_data(tmp_path)
+    result = _run_main(["--chunks", str(c_path), "--gold", str(g_path), *extra])
+    assert result.returncode == 1
+    assert result.stderr.startswith("[ERROR] no gold paper key found in chunks")
+    # 原因のキー (2508.11836 の登録済み paper_id) を示す
+    assert f"examples: ['{ARXIV_MAP['2508.11836']}']" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert "[PASS]" not in result.stdout
+    # クエリや正解スパンの中身はメッセージに出さない
+    assert "SECRET-QUERY" not in result.stderr
+    assert "SECRET-SPAN" not in result.stderr
+
+
+def test_gold_keys_all_missing_does_not_write_baseline(tmp_path):
+    """--write-baseline 付きでも、全件キー不一致なら基準ファイルを作らず exit 1。"""
+    c_path, g_path = _unmatched_data(tmp_path)
+    b_path = tmp_path / "baseline.json"
+    result = _run_main(
+        ["--chunks", str(c_path), "--gold", str(g_path), "--write-baseline", str(b_path)]
+    )
+    assert result.returncode == 1
+    assert result.stderr.startswith("[ERROR] no gold paper key found in chunks")
+    assert "[WRITTEN]" not in result.stdout
+    assert not b_path.exists()
+
+
+def test_gold_keys_partly_missing_warns_and_continues(tmp_path):
+    """gold の一部のキーだけ chunks に無いときはエラーにせず、[WARN] を出して評価を続ける。"""
+    c_path, g_path = _passing_data(tmp_path)
+    gold = json.loads(g_path.read_text())
+    gold.append({"arxiv_id": "2508.11836", "query": "q2", "answer_spans": ["x"]})
+    _write_json(g_path, gold)
+    result = _run_main(["--chunks", str(c_path), "--gold", str(g_path), "--threshold", "0.4"])
+    assert result.returncode == 0
+    key = ARXIV_MAP["2508.11836"]
+    assert f"[WARN] 1/2 gold queries have no chunks (keys not in chunks data): ['{key}']" in (
+        result.stderr
+    )
+    assert "[ERROR]" not in result.stderr
+    assert "[PASS]" in result.stdout
 
 
 def test_chunks_empty_text_exits_with_error(tmp_path):
@@ -465,6 +533,40 @@ def test_baseline_matching_metadata_passes(tmp_path):
     _write_json(b_path, base)
     result = _run_main(["--chunks", str(c_path), "--gold", str(g_path), "--baseline", str(b_path)])
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+# 存在しない --baseline は失敗ではなく「比較スキップ + [NOTE]」。現状の挙動を固定する。
+# [NOTE] は stdout に出る (stderr は診断専用で空)。--json など機械可読の出力は無い。
+
+
+def test_missing_baseline_is_skipped_with_note_and_exit_0(tmp_path):
+    c_path, g_path = _passing_data(tmp_path)
+    missing = tmp_path / "none.json"
+    result = _run_main(["--chunks", str(c_path), "--gold", str(g_path), "--baseline", str(missing)])
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"[NOTE] baseline not found ({missing}); drop check skipped" in result.stdout
+    assert "[NOTE]" not in result.stderr
+    assert "[PASS]" in result.stdout
+
+
+def test_missing_baseline_does_not_disable_threshold_gate(tmp_path):
+    c_path, g_path = _failing_data(tmp_path)
+    missing = tmp_path / "none.json"
+    result = _run_main(["--chunks", str(c_path), "--gold", str(g_path), "--baseline", str(missing)])
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "[NOTE] baseline not found" in result.stdout
+    assert "[FAIL] Recall regression detected" in result.stdout
+
+
+def test_baseline_directory_is_skipped_like_missing_file(tmp_path):
+    # check_baseline は Path.is_file() で判定するため、ディレクトリも同じスキップ扱い。
+    c_path, g_path = _passing_data(tmp_path)
+    result = _run_main(
+        ["--chunks", str(c_path), "--gold", str(g_path), "--baseline", str(tmp_path)]
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "[NOTE] baseline not found" in result.stdout
+    assert "drop check skipped" in result.stdout
 
 
 def test_real_baseline_hard_matches_current_run_settings(monkeypatch):

@@ -83,11 +83,12 @@ class _FakePopen:
 
     last: _FakePopen
 
-    def __init__(self, stdout=b"", stderr=b"", returncode=0, hang=False):
+    def __init__(self, stdout=b"", stderr=b"", returncode=0, hang=False, wait_exc=None):
         self.stdout = io.BytesIO(stdout)
         self.stderr = io.BytesIO(stderr)
         self.returncode = returncode
         self.hang = hang
+        self.wait_exc = wait_exc
         self.killed = False
         self.wait_timeouts: list = []
         _FakePopen.last = self
@@ -100,6 +101,8 @@ class _FakePopen:
 
     def wait(self, timeout=None):
         self.wait_timeouts.append(timeout)
+        if self.wait_exc is not None:
+            raise self.wait_exc
         if self.hang and timeout is not None and not self.killed:
             raise subprocess.TimeoutExpired(cmd="pdftotext", timeout=timeout)
         return self.returncode
@@ -135,6 +138,21 @@ def test_pdf_to_text_converts_missing_executable():
 def test_pdf_to_text_converts_timeout_and_kills_process():
     with _popen(hang=True):
         with pytest.raises(RuntimeError, match="timed out"):
+            pdf_to_text(Path("x.pdf"))
+    assert _FakePopen.last.killed
+
+
+def test_pdf_to_text_keyboard_interrupt_kills_process_and_propagates():
+    """Ctrl-C while waiting must stop pdftotext, not wait for it to close the pipes."""
+    with _popen(wait_exc=KeyboardInterrupt()):
+        with pytest.raises(KeyboardInterrupt):
+            pdf_to_text(Path("x.pdf"))
+    assert _FakePopen.last.killed
+
+
+def test_pdf_to_text_other_wait_error_kills_process_and_propagates():
+    with _popen(wait_exc=ValueError("boom")):
+        with pytest.raises(ValueError, match="boom"):
             pdf_to_text(Path("x.pdf"))
     assert _FakePopen.last.killed
 

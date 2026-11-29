@@ -187,6 +187,34 @@ def test_main_rejects_bad_arguments(env, monkeypatch, extra, capsys):
     assert "usage:" in err and extra[0] in err
 
 
+@pytest.mark.parametrize(
+    ("weights", "dups"),
+    [
+        (["0.5", "0.5"], "[0.5]"),
+        (["0.5", "0.50"], "[0.5]"),  # same float, different spelling
+        (["0", "0.0"], "[0.0]"),
+        (["1", "1.0"], "[1.0]"),
+        (["0", "-0"], "[-0.0]"),  # -0.0 == 0.0 and would share one result key
+        (["0.3", "0.5", "0.3", "0.5", "0.3"], "[0.3, 0.5]"),  # each value once, in input order
+    ],
+)
+def test_main_rejects_duplicate_weights_before_any_work(env, monkeypatch, weights, dups):
+    """Duplicates would collapse into one result key and run evaluate twice (silently)."""
+    tmp_path, chunks, gold = env
+    with pytest.raises(SystemExit) as exc:
+        _run(monkeypatch, tmp_path, chunks, gold, "--weights", *weights)
+    assert str(exc.value.code) == f"[ERROR] --weights has duplicate value(s): {dups}"
+    assert not FakeClient.instances  # no embedding service call
+    assert not (tmp_path / "out").exists()
+
+
+def test_main_accepts_distinct_weights_in_input_order(env, monkeypatch):
+    tmp_path, chunks, gold = env
+    _run(monkeypatch, tmp_path, chunks, gold, "--weights", "1", "0.5", "0")
+    summary = json.loads((tmp_path / "out" / "summary.json").read_text(encoding="utf-8"))
+    assert list(summary) == ["gold_w1.0", "gold_w0.5", "gold_w0.0"]
+
+
 def test_main_rejects_missing_input_file(env, monkeypatch, capsys):
     tmp_path, _, gold = env
     with pytest.raises(SystemExit) as exc:
