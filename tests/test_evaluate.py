@@ -691,9 +691,88 @@ def test_blank_arxiv_id_message_does_not_echo_value():
     assert "\t" not in str(exc.value)
 
 
-@pytest.mark.parametrize("arxiv_id", [" 2410.10071", "2410.10071 ", "\t2410.10071\n"])
-def test_validate_padded_arxiv_id_still_accepted(arxiv_id):
-    # Out of scope for Issue 430: surrounding whitespace is not stripped or rejected.
+_PADDED_ARXIV_IDS = [
+    " 2410.10071",
+    "2410.10071 ",
+    " 2410.10071 ",
+    "\t2410.10071\n",
+    "2410.10071\n",
+    " 2410.10071",
+]
+
+
+@pytest.mark.parametrize("arxiv_id", _PADDED_ARXIV_IDS)
+def test_validate_gold_padded_arxiv_id_raises(arxiv_id):
+    # Replaces the Issue 430 test that pinned "padded ids are accepted": the value
+    # would be the registry key as-is, miss ARXIV_MAP, and silently give recall 0.
+    item = {"arxiv_id": arxiv_id, "query": "q", "answer_spans": ["a"]}
+    with pytest.raises(ValueError, match=r"gold\[0\] 'arxiv_id' has leading/trailing whitespace"):
+        validate_gold([item])
+
+
+@pytest.mark.parametrize("arxiv_id", _PADDED_ARXIV_IDS)
+def test_validate_chunks_padded_arxiv_id_raises(arxiv_id):
+    with pytest.raises(ValueError, match=r"chunks\[1\] 'arxiv_id' has leading/trailing whitespace"):
+        validate_chunks([{"paper_id": 1, "text": "t"}, {"arxiv_id": arxiv_id, "text": "t"}])
+
+
+@pytest.mark.parametrize("arxiv_id", _PADDED_ARXIV_IDS)
+def test_validate_padded_arxiv_id_with_paper_id_raises(arxiv_id):
+    with pytest.raises(ValueError, match="'arxiv_id' has leading/trailing whitespace"):
+        validate_gold([{"arxiv_id": arxiv_id, "paper_id": 3, "query": "q", "answer_spans": ["a"]}])
+    with pytest.raises(ValueError, match="'arxiv_id' has leading/trailing whitespace"):
+        validate_chunks([{"arxiv_id": arxiv_id, "paper_id": 3, "text": "t"}])
+
+
+# Invisible characters that str.strip() does not remove (category Cf).
+_INVISIBLE_ONLY_ARXIV_IDS = ["​", "﻿", "​​", "​ ﻿", "⁠"]
+
+
+@pytest.mark.parametrize("arxiv_id", _INVISIBLE_ONLY_ARXIV_IDS)
+def test_validate_gold_invisible_only_arxiv_id_raises(arxiv_id):
+    item = {"arxiv_id": arxiv_id, "query": "q", "answer_spans": ["a"]}
+    with pytest.raises(ValueError, match=r"gold\[0\] 'arxiv_id' is blank"):
+        validate_gold([item])
+
+
+@pytest.mark.parametrize("arxiv_id", _INVISIBLE_ONLY_ARXIV_IDS)
+def test_validate_chunks_invisible_only_arxiv_id_raises(arxiv_id):
+    with pytest.raises(ValueError, match=r"chunks\[1\] 'arxiv_id' is blank"):
+        validate_chunks([{"paper_id": 1, "text": "t"}, {"arxiv_id": arxiv_id, "text": "t"}])
+
+
+@pytest.mark.parametrize("arxiv_id", _INVISIBLE_ONLY_ARXIV_IDS)
+def test_validate_invisible_only_arxiv_id_with_paper_id_raises(arxiv_id):
+    with pytest.raises(ValueError, match="'arxiv_id' is blank"):
+        validate_gold([{"arxiv_id": arxiv_id, "paper_id": 3, "query": "q", "answer_spans": ["a"]}])
+    with pytest.raises(ValueError, match="'arxiv_id' is blank"):
+        validate_chunks([{"arxiv_id": arxiv_id, "paper_id": 3, "text": "t"}])
+
+
+@pytest.mark.parametrize("arxiv_id", ["2410​.10071", "​2410.10071", "2410.10071﻿"])
+def test_validate_arxiv_id_with_embedded_invisible_char_raises(arxiv_id):
+    with pytest.raises(ValueError, match=r"gold\[0\] 'arxiv_id' contains an invisible character"):
+        validate_gold([{"arxiv_id": arxiv_id, "query": "q", "answer_spans": ["a"]}])
+    with pytest.raises(ValueError, match=r"chunks\[0\] 'arxiv_id' contains an invisible character"):
+        validate_chunks([{"arxiv_id": arxiv_id, "text": "t"}])
+
+
+@pytest.mark.parametrize("arxiv_id", [" 2410.10071", "2410.10071\n", "​", "﻿", "2410​.10071"])
+def test_rejected_arxiv_id_message_does_not_echo_value(arxiv_id):
+    for call in (
+        lambda: validate_gold([{"arxiv_id": arxiv_id, "query": "q", "answer_spans": ["a"]}]),
+        lambda: validate_chunks([{"arxiv_id": arxiv_id, "text": "t"}]),
+    ):
+        with pytest.raises(ValueError) as exc:
+            call()
+        msg = str(exc.value)
+        assert "2410" not in msg
+        assert arxiv_id.strip() not in msg
+        assert not any(c in msg for c in "​﻿\t")
+
+
+@pytest.mark.parametrize("arxiv_id", ["2410.10071", "2410.10071v2", "hep-th/9901001"])
+def test_validate_clean_arxiv_id_still_accepted(arxiv_id):
     validate_gold([{"arxiv_id": arxiv_id, "query": "q", "answer_spans": ["a"]}])
     validate_chunks([{"arxiv_id": arxiv_id, "text": "t"}])
 
@@ -706,6 +785,14 @@ def test_validate_paper_id_only_and_valid_arxiv_id_still_accepted():
 
 @pytest.mark.parametrize("arxiv_id", _BLANK_ARXIV_IDS)
 def test_has_paper_id_blank_arxiv_id_is_not_an_id(arxiv_id):
+    from eval.schema import has_paper_id
+
+    assert not has_paper_id({"arxiv_id": arxiv_id})
+    assert has_paper_id({"arxiv_id": arxiv_id, "paper_id": 3})
+
+
+@pytest.mark.parametrize("arxiv_id", _INVISIBLE_ONLY_ARXIV_IDS)
+def test_has_paper_id_invisible_only_arxiv_id_is_not_an_id(arxiv_id):
     from eval.schema import has_paper_id
 
     assert not has_paper_id({"arxiv_id": arxiv_id})
