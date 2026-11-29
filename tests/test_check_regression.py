@@ -366,6 +366,57 @@ def test_write_baseline_unwritable_path_is_an_error_not_a_traceback(tmp_path, pa
     assert "[WRITTEN]" not in result.stdout
 
 
+@pytest.mark.parametrize("which", [0, 1, 2], ids=["missing-parent", "parent-is-a-file", "is-a-dir"])
+def test_write_baseline_bad_path_fails_before_the_evaluation(monkeypatch, tmp_path, capsys, which):
+    import eval.check_regression as cr
+
+    c_path, g_path = _passing_data(tmp_path)
+    (tmp_path / "afile").write_text("x", encoding="utf-8")
+    bad = [tmp_path / "no_such_dir" / "b.json", tmp_path / "afile" / "b.json", tmp_path][which]
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["check_regression", "--chunks", str(c_path), "--gold", str(g_path)]
+        + ["--write-baseline", str(bad)],
+    )
+
+    def must_not_run(*a, **k):
+        raise AssertionError("evaluation started although --write-baseline cannot be written")
+
+    monkeypatch.setattr(cr, "evaluate", must_not_run)
+    with pytest.raises(SystemExit) as exc:
+        cr.main()
+    assert str(exc.value.code).startswith("[ERROR] cannot write baseline: ")
+    assert capsys.readouterr().out == ""
+
+
+def test_write_baseline_without_the_option_does_not_precheck_anything(monkeypatch, tmp_path):
+    import eval.check_regression as cr
+
+    c_path, g_path = _passing_data(tmp_path)
+    monkeypatch.setattr(
+        sys, "argv", ["check_regression", "--chunks", str(c_path)] + ["--gold", str(g_path)]
+    )
+
+    def must_not_run(*a, **k):
+        raise AssertionError("precheck ran without --write-baseline")
+
+    monkeypatch.setattr(cr, "require_writable_parent", must_not_run)
+    cr.main()  # PASS path returns normally
+
+
+def test_write_baseline_overwrites_an_existing_baseline(tmp_path):
+    c_path, g_path = _passing_data(tmp_path)
+    b_path = tmp_path / "baseline.json"
+    b_path.write_text("old", encoding="utf-8")
+    result = _run_main(
+        ["--chunks", str(c_path), "--gold", str(g_path), "--write-baseline", str(b_path)]
+    )
+    assert result.returncode == 0
+    assert "[WRITTEN] baseline" in result.stdout
+    assert json.loads(b_path.read_text(encoding="utf-8"))  # replaced, valid JSON
+
+
 def test_gold_keys_partly_missing_warns_and_continues(tmp_path):
     """gold の一部のキーだけ chunks に無いときはエラーにせず、[WARN] を出して評価を続ける。"""
     c_path, g_path = _passing_data(tmp_path)
