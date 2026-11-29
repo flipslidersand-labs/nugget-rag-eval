@@ -27,7 +27,7 @@ pytest
 python eval/evaluate.py --chunks <chunks.json> --gold eval/gold_set.json
 
 # CI regression gate (fails with exit 1 when Recall@5 is below the threshold)
-python eval/check_regression.py --chunks data/chunks_large.json --gold eval/gold_set.json --threshold 0.95
+python eval/check_regression.py --chunks data/chunks_large.json --gold eval/gold_set_ci.json --threshold 0.95
 ```
 
 If you fork this repository and run its CI, define the Actions variable `GATE_RUNNER` (repository or organization level) first: every job reads it for `runs-on` and has no fallback, so with it undefined no job can pick a runner and none start.
@@ -41,7 +41,11 @@ If you fork this repository and run its CI, define the Actions variable `GATE_RU
 
 ### License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). The MIT license covers the code in this repository.
+
+`data/chunks_large.json` holds excerpts of the text of four arXiv papers, split into units of about 300 words and partly merged
+(so it differs from the original text). Each paper is under CC BY 4.0, as registered on arXiv, and remains subject to that license.
+The papers (arXiv ID, authors, license) are listed in [docs/data-sources.md](docs/data-sources.md).
 
 ## 日本語
 
@@ -59,7 +63,10 @@ academic-paper-system に導入する前に定量評価するためのリポジ�
 
 ## ライセンス
 
-MIT — [LICENSE](LICENSE) を参照。
+MIT — [LICENSE](LICENSE) を参照。MIT はこのリポジトリのコードが対象。
+
+`data/chunks_large.json` は、arXiv の論文 4 本の本文の抜粋（約 300 語の単位に分割し、一部を結合したもの。原文から変更がある）。
+各論文は arXiv に登録された CC BY 4.0 に従う。論文の一覧（arXiv ID・著者・ライセンス）は [docs/data-sources.md](docs/data-sources.md) に置く。
 
 ## 設計判断（ADR）/ Design decisions
 
@@ -93,7 +100,7 @@ eval/         # 評価 CLI（evaluate.py / check_regression.py ほか）、ゴ�
               #   CLI 共通の argparse 型ヘルパー（cli_helpers.py。scripts/ からも import される）
 scripts/      # データ取得・プール作成・分析用スクリプト（fetch_papers.py / build_pool_from_pdfs.py ほか）
 tests/        # pytest スイート（fixtures/ に評価スクリプト用テストデータ）
-data/         # CI 回帰ゲート用チャンク（chunks_large.json）。PDF 由来のプールは gitignore
+data/         # CI 回帰ゲート用チャンク（chunks_large.json。CC BY 4.0 の 4 論文だけ）。PDF 由来のプールは gitignore
 docs/         # adr/（設計判断の記録）、spec/（CLI とデータ形式）、design.md（設計）
 ```
 
@@ -188,10 +195,14 @@ nugget             0.216        0.128        78.7
 
 ## CI 回帰チェック
 
+同梱の `data/chunks_large.json`（4 論文・11 チャンク）と、その 4 論文の質問だけを集めた `eval/gold_set_ci.json`（8 件）で回す。
+`eval/gold_set.json`（10 論文・19 件）は、同梱していない論文の質問を含み、プールに無い論文の質問は 0 点になるので、このチャンクでは測れない
+（[同梱データの出典](docs/data-sources.md)）。
+
 ```bash
 python eval/check_regression.py \
   --chunks data/chunks_large.json \
-  --gold eval/gold_set.json \
+  --gold eval/gold_set_ci.json \
   --threshold 0.95
 ```
 
@@ -304,6 +315,8 @@ full-chunk と nugget は差があるか（`comparison`。判別条件は実測�
 **この「チャンク」は実チャンクではない。** 検索 API は既定で各チャンクの**先頭 200 文字**だけを返す（`snippet_length=200`）。
 旧 `fetch_papers.py` はこれを指定せず、約 14 個の先頭断片を結合して「large チャンク」（約 320 語）にしていた。
 512 トークンのチャンク全体に対する結果ではない。
+（下の出力例の値は、10 論文・22 チャンクの版の `data/chunks_large.json` で測った値。そのデータは同梱しておらず、
+現在の `scripts/fetch_papers.py` は旧版と取得の仕方が違うので、同じ 22 チャンクになる保証はない。）
 
 ```text
 Mode               Recall@5     MRR@5        Avg tokens(words)

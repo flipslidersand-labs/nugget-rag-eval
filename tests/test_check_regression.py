@@ -315,17 +315,17 @@ def test_real_data_files_are_committed():
 
     repo_root = pathlib.Path(__file__).parent.parent
     assert (repo_root / "data" / "chunks_large.json").is_file()
-    assert (repo_root / "eval" / "gold_set.json").is_file()
+    assert (repo_root / "eval" / "gold_set_ci.json").is_file()
 
 
 def test_real_data_gate_passes_threshold():
-    """実データ（chunks_large + gold_set）で Recall@5 >= 0.95 を満たす。"""
+    """実データ（chunks_large + gold_set_ci）で Recall@5 >= 0.95 を満たす。"""
     result = _run_main(
         [
             "--chunks",
             "data/chunks_large.json",
             "--gold",
-            "eval/gold_set.json",
+            "eval/gold_set_ci.json",
             "--threshold",
             "0.95",
         ]
@@ -502,7 +502,7 @@ def test_ci_gold_gate_passes_with_baseline_gold(monkeypatch):
             "--chunks",
             "data/chunks_large.json",
             "--gold",
-            "eval/gold_set.json",
+            "eval/gold_set_ci.json",
             "--threshold",
             "0.95",
             "--baseline",
