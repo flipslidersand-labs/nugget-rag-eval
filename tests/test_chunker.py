@@ -236,3 +236,46 @@ def test_split_consecutive_terminators_rejoin_to_the_source():
     for text in ["すごい！！次", "本当ですか？！はい", "終わり。。次", "終わり。。。次"]:
         sentences = split_sentences(text)
         assert _join_nuggets(sentences, list(range(len(sentences)))) == text
+
+
+def test_split_after_ascii_terminator_with_closing_quote_or_bracket():
+    assert split_sentences('He said "stop." Then he left.') == ['He said "stop."', "Then he left."]
+    assert split_sentences("It works (see Smith.) The end.") == [
+        "It works (see Smith.)",
+        "The end.",
+    ]
+    assert split_sentences("値は (0.5.) 次へ。") == ["値は (0.5.)", "次へ。"]
+
+
+def test_split_after_each_ascii_terminator_and_closer_kind():
+    for closer in "\"')]”’":
+        for end in ".!?":
+            text = f"A{end}{closer} B."
+            assert split_sentences(text) == [f"A{end}{closer}", "B."], text
+
+
+def test_split_after_ascii_terminator_with_stacked_closers():
+    assert split_sentences('He said (see "Smith.") Then left.') == [
+        'He said (see "Smith.")',
+        "Then left.",
+    ]
+
+
+def test_split_closer_followed_by_lowercase_stays_one_sentence():
+    assert split_sentences('"Why?" he asked. Then he left.') == [
+        '"Why?" he asked.',
+        "Then he left.",
+    ]
+    assert split_sentences('He said "stop."  and then left.') == ['He said "stop."  and then left.']
+
+
+def test_split_closer_boundary_keeps_decimals_and_abbreviations():
+    assert split_sentences('The score (0.5) rose. See "Fig.2" for it.') == [
+        "The score (0.5) rose.",
+        'See "Fig.2" for it.',
+    ]
+    assert split_sentences("Use (e.g. BM25) here. Next.") == ["Use (e.g. BM25) here.", "Next."]
+    assert split_sentences('Smith et al. wrote "x." Next one.') == [
+        'Smith et al. wrote "x."',
+        "Next one.",
+    ]
