@@ -130,3 +130,41 @@ def write_json_atomic(
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
+
+
+def write_json_or_exit(
+    path: Path,
+    data: object,
+    label: str,
+    *,
+    indent: int | None = 2,
+    trailing_newline: bool = False,
+) -> None:
+    """``write_json_atomic`` that turns an ``OSError`` into ``sys.exit("[ERROR] cannot write ...")``.
+
+    For CLI entry points: a missing parent directory, a parent that is a file, a permission or
+    disk-full error ends with one message instead of a traceback. Non-OSError failures (e.g. an
+    unserialisable value, which is a bug) still raise. ``write_json_atomic`` is left unchanged for
+    the callers that handle the error themselves.
+    """
+    try:
+        write_json_atomic(path, data, indent=indent, trailing_newline=trailing_newline)
+    except OSError as exc:
+        sys.exit(f"[ERROR] cannot write {label}: {path} ({exc})")
+
+
+def require_writable_parent(path: Path, label: str) -> None:
+    """Exit with [ERROR] now if *path* clearly cannot be written (nothing is created).
+
+    Meant to run before a long computation whose result goes to *path*. Checks that *path* is not
+    a directory and that its parent is an existing, writable directory. Not a guarantee (the
+    directory can change later), so the final write should still use ``write_json_or_exit``.
+    """
+    path = Path(path)
+    parent = path.parent
+    if path.is_dir():
+        sys.exit(f"[ERROR] cannot write {label}: {path} (is a directory)")
+    if not parent.is_dir():
+        sys.exit(f"[ERROR] cannot write {label}: {path} (parent directory does not exist)")
+    if not os.access(parent, os.W_OK | os.X_OK):
+        sys.exit(f"[ERROR] cannot write {label}: {path} (parent directory is not writable)")

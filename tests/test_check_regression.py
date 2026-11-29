@@ -347,6 +347,25 @@ def test_gold_keys_all_missing_does_not_write_baseline(tmp_path):
     assert not b_path.exists()
 
 
+@pytest.mark.parametrize(
+    "parent_is_file", [False, True], ids=["missing-parent", "parent-is-a-file"]
+)
+def test_write_baseline_unwritable_path_is_an_error_not_a_traceback(tmp_path, parent_is_file):
+    c_path, g_path = _passing_data(tmp_path)
+    if parent_is_file:
+        (tmp_path / "afile").write_text("x", encoding="utf-8")
+        b_path = tmp_path / "afile" / "baseline.json"
+    else:
+        b_path = tmp_path / "no_such_dir" / "baseline.json"
+    result = _run_main(
+        ["--chunks", str(c_path), "--gold", str(g_path), "--write-baseline", str(b_path)]
+    )
+    assert result.returncode == 1
+    assert result.stderr.startswith("[ERROR] cannot write baseline: ")
+    assert "Traceback" not in result.stderr
+    assert "[WRITTEN]" not in result.stdout
+
+
 def test_gold_keys_partly_missing_warns_and_continues(tmp_path):
     """gold の一部のキーだけ chunks に無いときはエラーにせず、[WARN] を出して評価を続ける。"""
     c_path, g_path = _passing_data(tmp_path)
