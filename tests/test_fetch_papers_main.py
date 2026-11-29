@@ -175,6 +175,27 @@ def test_read_timeout_with_fail_fast_errors_and_writes_nothing(monkeypatch, tmp_
     assert not out.exists()
 
 
+def test_write_failure_exits_with_error_not_traceback(monkeypatch, tmp_path, capsys):
+    """--out の位置にディレクトリがあり書き出せないとき、OSError の traceback ではなく
+    [ERROR] cannot write で SystemExit する。"""
+    out = _run(monkeypatch, tmp_path)
+    out.mkdir(parents=True)  # os.replace(file -> directory) fails with OSError
+    with pytest.raises(SystemExit) as exc:
+        fp.main()
+    assert str(exc.value.code).startswith("[ERROR] cannot write --out")
+    assert not [p for p in out.parent.iterdir() if p.name.endswith(".tmp")]
+
+
+def test_write_failure_after_partial_fetch_still_exits_with_write_error(monkeypatch, tmp_path):
+    """一部の論文の取得に失敗した状態で書き出しも失敗しても、取得失敗の WARNING は先に出ており、
+    終了は [ERROR] cannot write の SystemExit (traceback にならない)。"""
+    out = _run(monkeypatch, tmp_path, fail_pids=(2,))
+    out.mkdir(parents=True)
+    with pytest.raises(SystemExit) as exc:
+        fp.main()
+    assert str(exc.value.code).startswith("[ERROR] cannot write --out")
+
+
 def test_query_path_small_mode_drops_blank_snippets(monkeypatch, tmp_path):
     """--gold-set なしの --query 経路でも、small モードは空白だけの snippet を出力しない。"""
     out = tmp_path / "out" / "chunks.json"

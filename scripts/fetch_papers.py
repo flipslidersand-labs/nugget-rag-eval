@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 
-from eval.cli_helpers import non_negative_int, positive_int, write_json_atomic
+from eval.cli_helpers import non_negative_int, positive_int, write_json_or_exit
 from eval.evaluate import load_gold
 
 # Shared with nugget_rag.embedder: scheme/netloc validation, a redirect-refusing
@@ -403,7 +403,7 @@ def main():
         sys.exit(1)
 
     out.parent.mkdir(parents=True, exist_ok=True)
-    write_json_atomic(out, all_chunks)
+    write_json_or_exit(out, all_chunks, "--out")
     print(f"Wrote {len(all_chunks)} chunks to {out}", file=sys.stderr)
 
     if failure_count > 0:
