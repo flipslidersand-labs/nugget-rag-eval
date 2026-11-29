@@ -199,7 +199,7 @@ def test_format_table_lists_every_run():
     assert "g | 0.0 |" in table and "g | 0.5 |" in table
 
 
-def _run_main(monkeypatch, tmp_path, gold_data, embed):
+def _run_main(monkeypatch, tmp_path, gold_data, embed, out_dir=None):
     """main() を実ネットワークなしで走らせる。EmbedClient は差し替える。"""
     import sys
 
@@ -214,10 +214,64 @@ def _run_main(monkeypatch, tmp_path, gold_data, embed):
     c.write_text(json.dumps(CHUNKS))
     g.write_text(json.dumps(gold_data))
     argv = ["sweep", "--chunks", str(c), "--gold", str(g), "--embedding-url", "http://x"]
-    monkeypatch.setattr(sys, "argv", argv + ["--out-dir", str(tmp_path / "out")])
+    out = out_dir if out_dir is not None else tmp_path / "out"
+    monkeypatch.setattr(sys, "argv", argv + ["--out-dir", str(out)])
     with pytest.raises(SystemExit) as exc:
         sw.main()
     return str(exc.value.code)
+
+
+def _assert_out_dir_error_before_embedding(monkeypatch, tmp_path, out_dir):
+    """--out-dir を作れないとき、[ERROR] で終わり、embedding も sweep も一度も呼ばれない。"""
+    embed_calls: list[list[str]] = []
+    sweep_calls: list[int] = []
+
+    def embed(texts):
+        embed_calls.append(texts)
+        return [[1.0, 0.5] for _ in texts]
+
+    monkeypatch.setattr(sw, "sweep", lambda *a, **k: sweep_calls.append(1))
+    msg = _run_main(monkeypatch, tmp_path, GOLD, embed, out_dir=out_dir)
+    assert msg.startswith(f"[ERROR] cannot create output dir: {out_dir} (")
+    assert embed_calls == []
+    assert sweep_calls == []
+
+
+def test_main_out_dir_that_is_a_regular_file_is_an_error_not_a_traceback(monkeypatch, tmp_path):
+    out_dir = tmp_path / "out_file"
+    out_dir.write_text("not a directory")
+    _assert_out_dir_error_before_embedding(monkeypatch, tmp_path, out_dir)
+    assert out_dir.read_text() == "not a directory"
+
+
+def test_main_out_dir_whose_parent_is_a_regular_file_is_an_error(monkeypatch, tmp_path):
+    parent = tmp_path / "parent_file"
+    parent.write_text("not a directory")
+    _assert_out_dir_error_before_embedding(monkeypatch, tmp_path, parent / "out")
+
+
+@pytest.mark.parametrize("pre_create", [False, True])
+def test_main_new_and_existing_out_dir_still_work(monkeypatch, tmp_path, pre_create):
+    import sys
+
+    import nugget_rag.embedder as embedder
+
+    class FakeClient:
+        def __init__(self, url, collection="search-engine"):
+            self.embed = lambda ts: [[1.0, 0.5] for _ in ts]
+
+    monkeypatch.setattr(embedder, "EmbedClient", FakeClient)
+    c, g = tmp_path / "c.json", tmp_path / "my_gold.json"
+    c.write_text(json.dumps(CHUNKS))
+    g.write_text(json.dumps(GOLD))
+    out_dir = tmp_path / "nested" / "out"
+    if pre_create:
+        out_dir.mkdir(parents=True)
+    argv = ["sweep", "--chunks", str(c), "--gold", str(g), "--embedding-url", "http://x"]
+    monkeypatch.setattr(sys, "argv", argv + ["--out-dir", str(out_dir)])
+    sw.main()  # SystemExit が出ないこと
+    assert (out_dir / "summary.json").is_file()
+    assert any(out_dir.glob("embed_cache.*.json"))
 
 
 def test_main_reports_a_short_embedding_response_as_error(monkeypatch, tmp_path):

@@ -226,7 +226,10 @@ def main() -> None:
     cache_path = cache_path_for(args.out_dir, args.embedding_url, args.embedding_collection)
     cache = load_cache(cache_path)
     client = build_embed_client(args)
-    args.out_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        args.out_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:  # --out-dir is a file, its parent is a file, permission denied, ...
+        sys.exit(f"[ERROR] cannot create output dir: {args.out_dir} ({exc})")
     try:
         warm_cache(list(texts), client.embed, cache, cache_path)
     except EmbedError as exc:
