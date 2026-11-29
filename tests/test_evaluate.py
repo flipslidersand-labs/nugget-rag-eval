@@ -560,6 +560,20 @@ def test_validate_gold_rejects_blank_span(span):
         validate_gold([{"arxiv_id": "2401.00001", "query": "q", "answer_spans": ["ok", span]}])
 
 
+@pytest.mark.parametrize("span", ["abc ", " abc", "\nabc", "abc\n", "\tabc\t", "abc　"])
+def test_validate_gold_rejects_span_with_leading_or_trailing_whitespace(span):
+    # exact mode matches the span as-is (no strip), so "abc " would silently miss
+    # where normalized mode hits; reject it with the position, never the value.
+    gold = [_valid_item(), _valid_item(answer_spans=["ok", span])]
+    with pytest.raises(ValueError, match=r"gold\[1\] 'answer_spans'\[1\] .*whitespace") as exc:
+        validate_gold(gold)
+    assert span.strip() not in str(exc.value)
+
+
+def test_validate_gold_accepts_span_with_inner_whitespace():
+    validate_gold([_valid_item(answer_spans=["a b\nc", "two  spaces"])])
+
+
 @pytest.mark.parametrize("bad", [None, "x", 1, ["x"]])
 def test_validate_chunks_rejects_non_dict_element(bad):
     with pytest.raises(ValueError, match="dict"):
@@ -642,3 +656,57 @@ def test_validate_gold_bad_paper_id_type_raises_even_with_valid_arxiv_id():
 def test_validate_ids_none_and_empty_string_arxiv_id_still_allowed_with_paper_id():
     validate_gold([{"arxiv_id": None, "paper_id": 1, "query": "q", "answer_spans": ["a"]}])
     validate_chunks([{"arxiv_id": "", "paper_id": 1, "text": "t"}])
+
+
+# ── Issue 430: 空白だけの arxiv_id ───────────────────────────────────────────
+
+_BLANK_ARXIV_IDS = ["  ", "\t", "\n", " \t\n", "　"]
+
+
+@pytest.mark.parametrize("arxiv_id", _BLANK_ARXIV_IDS)
+def test_validate_gold_blank_arxiv_id_raises(arxiv_id):
+    item = {"arxiv_id": arxiv_id, "query": "q", "answer_spans": ["a"]}
+    with pytest.raises(ValueError, match=r"gold\[0\] 'arxiv_id' is blank"):
+        validate_gold([item])
+
+
+@pytest.mark.parametrize("arxiv_id", _BLANK_ARXIV_IDS)
+def test_validate_chunks_blank_arxiv_id_raises(arxiv_id):
+    with pytest.raises(ValueError, match=r"chunks\[1\] 'arxiv_id' is blank"):
+        validate_chunks([{"paper_id": 1, "text": "t"}, {"arxiv_id": arxiv_id, "text": "t"}])
+
+
+@pytest.mark.parametrize("arxiv_id", _BLANK_ARXIV_IDS)
+def test_validate_blank_arxiv_id_with_paper_id_raises(arxiv_id):
+    # resolve_paper_key would pick the blank string over paper_id (silent recall 0).
+    with pytest.raises(ValueError, match="'arxiv_id' is blank"):
+        validate_gold([{"arxiv_id": arxiv_id, "paper_id": 3, "query": "q", "answer_spans": ["a"]}])
+    with pytest.raises(ValueError, match="'arxiv_id' is blank"):
+        validate_chunks([{"arxiv_id": arxiv_id, "paper_id": 3, "text": "t"}])
+
+
+def test_blank_arxiv_id_message_does_not_echo_value():
+    with pytest.raises(ValueError) as exc:
+        validate_gold([{"arxiv_id": " \t ", "query": "q", "answer_spans": ["a"]}])
+    assert "\t" not in str(exc.value)
+
+
+@pytest.mark.parametrize("arxiv_id", [" 2410.10071", "2410.10071 ", "\t2410.10071\n"])
+def test_validate_padded_arxiv_id_still_accepted(arxiv_id):
+    # Out of scope for Issue 430: surrounding whitespace is not stripped or rejected.
+    validate_gold([{"arxiv_id": arxiv_id, "query": "q", "answer_spans": ["a"]}])
+    validate_chunks([{"arxiv_id": arxiv_id, "text": "t"}])
+
+
+def test_validate_paper_id_only_and_valid_arxiv_id_still_accepted():
+    validate_gold([{"paper_id": 3, "query": "q", "answer_spans": ["a"]}])
+    validate_gold([{"arxiv_id": "2410.10071", "query": "q", "answer_spans": ["a"]}])
+    validate_chunks([{"paper_id": 3, "text": "t"}, {"arxiv_id": "2410.10071", "text": "t"}])
+
+
+@pytest.mark.parametrize("arxiv_id", _BLANK_ARXIV_IDS)
+def test_has_paper_id_blank_arxiv_id_is_not_an_id(arxiv_id):
+    from eval.schema import has_paper_id
+
+    assert not has_paper_id({"arxiv_id": arxiv_id})
+    assert has_paper_id({"arxiv_id": arxiv_id, "paper_id": 3})

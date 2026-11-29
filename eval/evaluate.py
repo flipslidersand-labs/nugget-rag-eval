@@ -152,7 +152,10 @@ class EvalConfig:
     """Retrieval settings of one evaluate() run (#392). Defaults are the CLI defaults.
 
     ``embed_fn`` is not here: it is a live client, not a setting. Invalid ``match`` /
-    ``estimator`` raise ValueError at construction.
+    ``estimator`` and numeric settings outside the CLI ranges (``top_k`` and
+    ``nuggets_per_chunk`` >= 1, ``nugget_window`` >= 0, ``embed_weight`` in [0, 1]) raise
+    ValueError at construction. The counts must be ``int`` (not ``bool``); ``embed_weight`` may
+    be an ``int`` or ``float`` (not ``bool``, not NaN).
     """
 
     top_k: int = 5
@@ -166,6 +169,22 @@ class EvalConfig:
         if self.match not in ("exact", "normalized"):
             raise ValueError(f"match must be 'exact' or 'normalized', got {self.match!r}")
         check_estimator(self.estimator)
+        _check_int_at_least("top_k", self.top_k, 1)
+        _check_int_at_least("nuggets_per_chunk", self.nuggets_per_chunk, 1)
+        _check_int_at_least("nugget_window", self.nugget_window, 0)
+        w = self.embed_weight
+        if isinstance(w, bool) or not isinstance(w, (int, float)):
+            raise ValueError(f"embed_weight must be a number, got {type(w).__name__}")
+        if not 0.0 <= w <= 1.0:  # False for NaN, so NaN is rejected too
+            raise ValueError(f"embed_weight must be in [0, 1], got {w}")
+
+
+def _check_int_at_least(name: str, value: object, minimum: int) -> None:
+    """ValueError unless *value* is an int (not bool) >= *minimum*; same ranges as the CLI options."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an int, got {type(value).__name__}")
+    if value < minimum:
+        raise ValueError(f"{name} must be >= {minimum}, got {value}")
 
 
 def format_diagnostics(result: dict, verbose: bool = False, prefix: str = "") -> list[str]:
