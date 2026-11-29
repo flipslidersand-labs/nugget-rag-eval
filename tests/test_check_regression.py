@@ -467,6 +467,40 @@ def test_baseline_matching_metadata_passes(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+# 存在しない --baseline は失敗ではなく「比較スキップ + [NOTE]」。現状の挙動を固定する。
+# [NOTE] は stdout に出る (stderr は診断専用で空)。--json など機械可読の出力は無い。
+
+
+def test_missing_baseline_is_skipped_with_note_and_exit_0(tmp_path):
+    c_path, g_path = _passing_data(tmp_path)
+    missing = tmp_path / "none.json"
+    result = _run_main(["--chunks", str(c_path), "--gold", str(g_path), "--baseline", str(missing)])
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"[NOTE] baseline not found ({missing}); drop check skipped" in result.stdout
+    assert "[NOTE]" not in result.stderr
+    assert "[PASS]" in result.stdout
+
+
+def test_missing_baseline_does_not_disable_threshold_gate(tmp_path):
+    c_path, g_path = _failing_data(tmp_path)
+    missing = tmp_path / "none.json"
+    result = _run_main(["--chunks", str(c_path), "--gold", str(g_path), "--baseline", str(missing)])
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "[NOTE] baseline not found" in result.stdout
+    assert "[FAIL] Recall regression detected" in result.stdout
+
+
+def test_baseline_directory_is_skipped_like_missing_file(tmp_path):
+    # check_baseline は Path.is_file() で判定するため、ディレクトリも同じスキップ扱い。
+    c_path, g_path = _passing_data(tmp_path)
+    result = _run_main(
+        ["--chunks", str(c_path), "--gold", str(g_path), "--baseline", str(tmp_path)]
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "[NOTE] baseline not found" in result.stdout
+    assert "drop check skipped" in result.stdout
+
+
 def test_real_baseline_hard_matches_current_run_settings(monkeypatch):
     """eval/baseline_hard.json (README の呼び出し形式) が照合で FAIL にならない。"""
     import pathlib
