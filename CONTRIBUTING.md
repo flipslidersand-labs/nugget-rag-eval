@@ -37,7 +37,7 @@ Edit `nugget_rag/paper_registry.py` — one source of truth for arxiv_id → pap
 |-----|---------|
 | `markdownlint` | markdownlint-cli with `.markdownlint.json` over all `*.md` |
 | `test` | reusable workflow (`qa-workflows/python-test.yml`); coverage threshold 90% (`coverage-threshold: 90` in ci.yml; `fail_under` in `pyproject.toml` is the same value) |
-| `eval-regression` | after `test`: `check_regression.py` on fixture data, then on `data/chunks_large.json` (BM25-only, threshold 0.95) |
+| `eval-regression` | after `test`: `check_regression.py` on fixture data, then on `data/chunks_large.json` (4 CC BY 4.0 papers) with `eval/gold_set_ci.json` (BM25-only, threshold 0.95; see [data sources](docs/data-sources.md)) |
 | `gitleaks` | secret scan (reusable workflow) |
 
 Required check on `main`: `gitleaks`. The other jobs (`markdownlint`, `test`, `eval-regression`) are expected to pass before merging.

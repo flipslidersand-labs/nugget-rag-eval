@@ -35,7 +35,9 @@ JSON 配列。各要素は次を持つ。
 ヒットの定義: 上位 k 件の結果のテキストのどれかに、いずれかの `answer_spans` が含まれること。
 照合は `--match exact`（大文字小文字を無視した部分文字列、既定）か `--match normalized`（空白・記号も無視）。
 
-同梱: `eval/gold_set.json`（19 件）、`eval/gold_set_hard.json`（難問。件数は README と ADR-003 を参照）。
+同梱: `eval/gold_set.json`（19 件）、`eval/gold_set_ci.json`（`gold_set.json` のうち、同梱チャンクの 4 論文の 8 件。CI の実データゲートが読む）、
+`eval/gold_set_hard.json`（難問。件数は README と ADR-003 を参照）。
+同梱チャンク `data/chunks_large.json` は 4 論文だけなので、`gold_set.json` の 19 件をそのまま当てると、プールに無い論文の質問は 0 点になる。出典は [data-sources.md](../data-sources.md)。
 
 ### 基準値（`check_regression.py --baseline`）
 

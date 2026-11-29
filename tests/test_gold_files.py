@@ -1,9 +1,12 @@
 """コミット済み gold ファイル自体のスキーマ・レジストリ整合性テスト (#332).
 
 gold_set_hard.json は apply_gold_review.py 等で書き換えられるが、CI の実データゲートは
-gold_set.json しか通らない。arxiv_id の誤記・空 span・重複 query が混入しても気づける
+gold_set_ci.json しか通らない。arxiv_id の誤記・空 span・重複 query が混入しても気づける
 ように、実ファイルを validate_gold / ARXIV_MAP / baseline と突き合わせる。
 件数のハードコードはせず、baseline の n との照合に留める。
+
+同梱してよい論文の集合も固定する (再混入防止)。data/chunks_large.json は本文の抜粋を含むので、
+CC BY 4.0 の論文だけを入れる。出典の表は docs/data-sources.md。
 """
 
 from __future__ import annotations
@@ -22,9 +25,16 @@ EVAL_DIR = REPO_ROOT / "eval"
 
 # gold ファイル名 -> 対応する baseline ファイル名
 GOLD_BASELINES = {
-    "gold_set.json": "baseline_gold.json",
+    "gold_set_ci.json": "baseline_gold.json",
     "gold_set_hard.json": "baseline_hard.json",
 }
+# gold_set.json (19 件) は CI のゲートを通らず baseline も持たない。スキーマ検査だけ行う。
+GOLD_FILES = ["gold_set.json", *GOLD_BASELINES]
+
+# data/chunks_large.json に本文を入れてよい論文 (CC BY 4.0)。表は docs/data-sources.md。
+# 追加するときは arXiv の `<license>` 要素を確かめ、表も更新する。
+BUNDLED_ARXIV_IDS = frozenset({"2511.07482", "2512.06812", "2601.10849", "2602.10161"})
+BUNDLED_PAPER_IDS = frozenset(ARXIV_MAP[a] for a in BUNDLED_ARXIV_IDS)
 
 
 def _load(name: str):
@@ -53,17 +63,17 @@ def duplicate_queries(gold: list[dict]) -> list[str]:
     return dups
 
 
-@pytest.mark.parametrize("name", list(GOLD_BASELINES))
+@pytest.mark.parametrize("name", GOLD_FILES)
 def test_gold_file_passes_validate_gold(name):
     validate_gold(_load(name))
 
 
-@pytest.mark.parametrize("name", list(GOLD_BASELINES))
+@pytest.mark.parametrize("name", GOLD_FILES)
 def test_gold_file_all_items_resolve_to_registered_paper(name):
     assert unregistered_items(_load(name)) == []
 
 
-@pytest.mark.parametrize("name", list(GOLD_BASELINES))
+@pytest.mark.parametrize("name", GOLD_FILES)
 def test_gold_file_queries_are_unique(name):
     assert duplicate_queries(_load(name)) == []
 
@@ -77,6 +87,42 @@ def test_gold_file_count_matches_baseline_n(name):
         pytest.skip(f"{baseline_path.name} 未コミット(baseline 照合は存在する場合のみ)")
     baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
     assert baseline["n"] == len(_load(name))
+
+
+# ── 同梱データの出典 (再混入防止) ─────────────────────────────────────────────
+
+
+def foreign_chunk_papers(chunks: list[dict]) -> list[object]:
+    """同梱を許した論文の paper_id に入らないチャンクの paper_id (初出順、重複なし)。"""
+    found: list[object] = []
+    for chunk in chunks:
+        key = resolve_paper_key(chunk)
+        if key not in BUNDLED_PAPER_IDS and key not in found:
+            found.append(key)
+    return found
+
+
+def test_bundled_chunks_contain_only_allowed_papers():
+    chunks = json.loads((REPO_ROOT / "data" / "chunks_large.json").read_text(encoding="utf-8"))
+    assert chunks, "同梱チャンクが空"
+    assert foreign_chunk_papers(chunks) == []
+
+
+def test_foreign_chunk_papers_detects_unlisted_paper():
+    """検査自体の確認 (合成データ): 許可外の paper_id が混ざると検出する。"""
+    allowed_id = min(BUNDLED_PAPER_IDS)
+    foreign_id = next(v for v in ARXIV_MAP.values() if v not in BUNDLED_PAPER_IDS)
+    chunks = [{"paper_id": allowed_id}, {"paper_id": foreign_id}, {"paper_id": foreign_id}]
+    assert foreign_chunk_papers(chunks) == [foreign_id]
+
+
+def test_ci_gold_is_verbatim_subset_of_gold_set_for_bundled_papers():
+    full = _load("gold_set.json")
+    ci = _load("gold_set_ci.json")
+    assert ci, "gold_set_ci.json が空"
+    assert {item["arxiv_id"] for item in ci} <= BUNDLED_ARXIV_IDS
+    for item in ci:
+        assert item in full, f"gold_set.json に同じ内容が無い: {item['query']!r}"
 
 
 # ── 検査自体が不正を検出できること(合成データ。実ファイルは変更しない) ──────────

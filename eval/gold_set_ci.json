@@ -1,0 +1,74 @@
+[
+  {
+    "query": "cooperative learning distributed UAV systems",
+    "arxiv_id": "2601.10849",
+    "answer_spans": [
+      "Cooperative UAVs for Remote Data Collection",
+      "Asynchronous Multiagent Learning Framework"
+    ],
+    "notes": "Multi-agent coordination for drone swarms"
+  },
+  {
+    "query": "LLM safety pruning mechanism neural networks",
+    "arxiv_id": "2511.07482",
+    "answer_spans": [
+      "Alignment-Constrained Dynamic Pruning for LLMs",
+      "Preserving Alignment-Critical Circuits"
+    ],
+    "notes": "Safety through structured pruning"
+  },
+  {
+    "query": "multimodal LLM concept application safety",
+    "arxiv_id": "2602.10161",
+    "answer_spans": [
+      "Omni-SafetyunderCross-ModalityConflict",
+      "Cross-ModalityConflict"
+    ],
+    "notes": "Cross-modal safety evaluation"
+  },
+  {
+    "query": "knowledge extraction hospital discharge medical NLP",
+    "arxiv_id": "2512.06812",
+    "answer_spans": [
+      "Large Language Model",
+      "Discharge Summaries"
+    ],
+    "notes": "Domain-specific LLM application in healthcare"
+  },
+  {
+    "query": "asynchronous UAV data collection reinforcement learning",
+    "arxiv_id": "2601.10849",
+    "answer_spans": [
+      "Asynchronous Multiagent Learning",
+      "Remote Data Collection"
+    ],
+    "notes": "Async communication in drone swarms"
+  },
+  {
+    "query": "LLM connection pruning safety enhancement",
+    "arxiv_id": "2511.07482",
+    "answer_spans": [
+      "Alignment-Constrained Dynamic Pruning",
+      "Preserving Alignment-Critical"
+    ],
+    "notes": "Structured pruning for safety"
+  },
+  {
+    "query": "multimodal LLM safety benchmark evaluation",
+    "arxiv_id": "2602.10161",
+    "answer_spans": [
+      "Omni-SafetyunderCross-ModalityConflict",
+      "Cross-ModalityConflict"
+    ],
+    "notes": "Cross-modal safety evaluation"
+  },
+  {
+    "query": "clinical language model hospital discharge generation quality",
+    "arxiv_id": "2512.06812",
+    "answer_spans": [
+      "Large Language Model",
+      "Discharge Summaries"
+    ],
+    "notes": "Medical document generation evaluation"
+  }
+]

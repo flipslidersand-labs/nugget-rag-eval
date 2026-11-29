@@ -65,7 +65,7 @@ flowchart LR
 | `eval/` | 評価 CLI、比較統計、ゴールドと基準値、CLI 共通の引数型（`cli_helpers.py`）、chunks と gold の検証・索引（`schema.py`）、照合と指標（`metrics.py`） | `nugget_rag` |
 | `scripts/` | データ取得・プール作成・分析・レポート生成。`eval/cli_helpers.py` を import する | `nugget_rag`・`eval`、`pdftotext`（プール作成のみ） |
 | `tests/` | pytest。`tests/fixtures/` は CI の回帰ゲート用の最小データ | |
-| `data/` | CI 回帰ゲート用の `chunks_large.json` だけ追跡する。PDF 由来のプールは gitignore | |
+| `data/` | CI 回帰ゲート用の `chunks_large.json`（CC BY 4.0 の 4 論文の抜粋。出典は [data-sources.md](data-sources.md)）だけ追跡する。PDF 由来のプールは gitignore | |
 
 ## 主な制約と理由 / Constraints
 

@@ -5,7 +5,7 @@ Runs BM25-only evaluation and fails if Recall@5 drops below the threshold.
 Usage:
     python eval/check_regression.py \
         --chunks data/chunks_large.json \
-        --gold eval/gold_set.json \
+        --gold eval/gold_set_ci.json \
         --threshold 0.95
 
     # Show which queries caused regression:
