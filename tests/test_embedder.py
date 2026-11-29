@@ -605,6 +605,74 @@ def test_malformed_vector_elements_raise_embed_error_without_retry(mock_open, mo
     assert "0" * 50 not in str(ei.value)
 
 
+@pytest.mark.parametrize(
+    "bad",
+    [
+        10**200,
+        -(10**200),
+        1e200,
+        -1e200,
+        1.5e100,
+        10**101,
+        10**400,  # float() would raise OverflowError
+    ],
+)
+def test_validate_vectors_rejects_too_large_values_without_echo(bad):
+    """Values whose square could overflow in cosine_similarity are rejected (position/type only)."""
+    from nugget_rag.embedder import validate_vectors
+
+    with pytest.raises(EmbedError, match="vector 1 element 0") as ei:
+        validate_vectors([[0.1], [bad, 1]])
+    assert str(bad)[:12] not in str(ei.value)
+    assert "int" in str(ei.value) or "float" in str(ei.value)
+
+
+def test_validate_vectors_accepts_values_at_limit_and_cosine_is_finite():
+    """Accepted vectors give a finite cosine, even at the bound and at a large dimension."""
+    import math
+
+    from nugget_rag.embedder import MAX_ABS_ELEMENT, validate_vectors
+
+    dim = 100_000
+    vecs = [[MAX_ABS_ELEMENT] * dim, [-MAX_ABS_ELEMENT] * dim, [int(MAX_ABS_ELEMENT)] * dim]
+    validate_vectors(vecs)
+    for a in vecs:
+        for b in vecs:
+            assert math.isfinite(cosine_similarity(a, b))
+    assert cosine_similarity(vecs[0], vecs[0]) == pytest.approx(1.0)
+
+
+def test_validate_vectors_rejects_just_over_limit():
+    from nugget_rag.embedder import MAX_ABS_ELEMENT, validate_vectors
+
+    with pytest.raises(EmbedError, match="vector 0 element 0"):
+        validate_vectors([[MAX_ABS_ELEMENT * 1.0000001]])
+
+
+@patch("nugget_rag.embedder.urlopen")
+def test_embed_oversized_value_raises_embed_error(mock_open):
+    mock_open.return_value = _make_cm_mock(b'{"vectors": [[1e200, 1]]}').return_value
+    with pytest.raises(EmbedError, match="vector 0 element 0"):
+        EmbedClient("http://localhost:9092").embed(["a"])
+
+
+def test_embed_vectors_null_message_names_vectors_type_not_missing_key():
+    """`"vectors": null` with 'embeddings' present: keys exist, so the error is about type (no fallback)."""
+    body = b'{"vectors": null, "embeddings": [[0.1]]}'
+    with patch("nugget_rag.embedder.urlopen", _make_cm_mock(body)):
+        with pytest.raises(EmbedError) as ei:
+            _client().embed(["hello"])
+    msg = str(ei.value)
+    assert "'vectors' must be a list, got NoneType" in msg
+    assert "Expected 'vectors' or 'embeddings' key" not in msg
+
+
+def test_embed_embeddings_null_message_names_embeddings_type():
+    with patch("nugget_rag.embedder.urlopen", _make_cm_mock(b'{"embeddings": null}')):
+        with pytest.raises(EmbedError, match="'embeddings' must be a list, got NoneType"):
+            _client().embed(["hello"])
+
+
 @patch("nugget_rag.embedder.urlopen")
 def test_well_formed_vectors_still_accepted(mock_open):
     mock_open.return_value = _make_cm_mock(

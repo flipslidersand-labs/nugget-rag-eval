@@ -17,7 +17,7 @@ import pathlib
 
 import pytest
 
-from eval.schema import validate_gold
+from eval.schema import validate_chunks, validate_gold
 from nugget_rag.paper_registry import ARXIV_MAP, resolve_paper_key
 
 REPO_ROOT = pathlib.Path(__file__).parent.parent
@@ -66,6 +66,11 @@ def duplicate_queries(gold: list[dict]) -> list[str]:
 @pytest.mark.parametrize("name", GOLD_FILES)
 def test_gold_file_passes_validate_gold(name):
     validate_gold(_load(name))
+
+
+def test_bundled_chunks_pass_validate_chunks():
+    chunks = json.loads((REPO_ROOT / "data" / "chunks_large.json").read_text(encoding="utf-8"))
+    validate_chunks(chunks)
 
 
 @pytest.mark.parametrize("name", GOLD_FILES)

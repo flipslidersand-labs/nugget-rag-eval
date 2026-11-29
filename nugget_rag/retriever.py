@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from typing import NamedTuple
 
-from nugget_rag.chunker import split_sentences
+from nugget_rag.chunker import _LEADING_CLOSERS, split_sentences
 from nugget_rag.scorer import bm25_scores, expand_window, rank_sentences
 
 # Marks a gap between non-adjacent picked sentences (#301). It must be a word character:
@@ -14,15 +15,18 @@ from nugget_rag.scorer import bm25_scores, expand_window, rank_sentences
 # (survives NFKC + lower) and absent from the data. It is glued to the next sentence
 # (" " + marker + sentence) so the whitespace word count is the same as a plain join.
 _SEAM = "\u01c0"
-# Sentence ends after which split_sentences() removed no whitespace (see chunker._SENT_RE).
+# Sentence ends after which split_sentences() removed no whitespace (see chunker._SENT_RE):
+# a CJK terminator, optionally followed by the closing brackets/quotes the splitter keeps
+# in the same sentence (chunker._LEADING_CLOSERS, reused so the two sets cannot drift).
 _CJK_ENDS = "。！？"
+_CJK_SENTENCE_END = re.compile(f"[{_CJK_ENDS}](?:{_LEADING_CLOSERS.pattern})?\\Z")
 
 
 def _join_nuggets(sentences: list[str], indices: list[int]) -> str:
     """Join picked sentences without creating text that is absent from the chunk (#301).
 
-    Consecutive sentences are joined as in the source: no space after a CJK sentence end,
-    one space otherwise. A gap between non-adjacent picks gets ``" " + _SEAM`` so no span
+    Consecutive sentences are joined as in the source: no space after a CJK sentence end
+    (including closing brackets/quotes after it, as in ``。」``), one space otherwise. A gap between non-adjacent picks gets ``" " + _SEAM`` so no span
     can match across it.
     """
     out = ""
@@ -31,7 +35,7 @@ def _join_nuggets(sentences: list[str], indices: list[int]) -> str:
         if prev is None:
             out = sentences[i]
         elif i == prev + 1:
-            out += ("" if sentences[prev].endswith(tuple(_CJK_ENDS)) else " ") + sentences[i]
+            out += ("" if _CJK_SENTENCE_END.search(sentences[prev]) else " ") + sentences[i]
         else:
             out += f" {_SEAM}{sentences[i]}"
         prev = i
