@@ -2,6 +2,7 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+uv.lock
 *.egg-info/
 dist/
 build/
