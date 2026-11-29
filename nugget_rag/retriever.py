@@ -121,7 +121,7 @@ def select_nuggets(
 
     The numeric arguments are not range-checked here; the caller must keep ``top_k`` >= 1,
     ``nuggets_per_chunk`` >= 1, ``window`` >= 0 and ``embed_weight`` in [0, 1]. ``EvalConfig``
-    (eval/evaluate.py) and the CLIs check these; a negative value silently selects other sentences.
+    (eval/evaluate.py) and the CLIs check these; an out-of-range value can silently change the result.
     """
     ranked_chunks = (rank_chunks(chunks, query) if ranked is None else ranked)[:top_k]
     chunk_sentences: list[list[str]] = [split_sentences(c["text"]) for c in ranked_chunks]
