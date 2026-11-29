@@ -560,6 +560,20 @@ def test_validate_gold_rejects_blank_span(span):
         validate_gold([{"arxiv_id": "2401.00001", "query": "q", "answer_spans": ["ok", span]}])
 
 
+@pytest.mark.parametrize("span", ["abc ", " abc", "\nabc", "abc\n", "\tabc\t", "abc　"])
+def test_validate_gold_rejects_span_with_leading_or_trailing_whitespace(span):
+    # exact mode matches the span as-is (no strip), so "abc " would silently miss
+    # where normalized mode hits; reject it with the position, never the value.
+    gold = [_valid_item(), _valid_item(answer_spans=["ok", span])]
+    with pytest.raises(ValueError, match=r"gold\[1\] 'answer_spans'\[1\] .*whitespace") as exc:
+        validate_gold(gold)
+    assert span.strip() not in str(exc.value)
+
+
+def test_validate_gold_accepts_span_with_inner_whitespace():
+    validate_gold([_valid_item(answer_spans=["a b\nc", "two  spaces"])])
+
+
 @pytest.mark.parametrize("bad", [None, "x", 1, ["x"]])
 def test_validate_chunks_rejects_non_dict_element(bad):
     with pytest.raises(ValueError, match="dict"):

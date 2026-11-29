@@ -93,7 +93,8 @@ def validate_gold(gold: list[dict]) -> None:
     - Each item has ``query`` and ``answer_spans``.
     - ``query`` is a string (type check) with at least one non-whitespace
       character; the two failures are reported with distinct messages.
-    - ``answer_spans`` is a non-empty list of strings.
+    - ``answer_spans`` is a non-empty list of strings, none blank and none with
+      leading/trailing whitespace (the message gives the position, not the value).
 
     Raises:
         ValueError: On the first item that fails validation, with a descriptive
@@ -139,6 +140,13 @@ def validate_gold(gold: list[dict]) -> None:
                 f"gold[{i}] 'answer_spans' contains an empty/blank span — "
                 "exact mode would always hit (inflated recall)"
             )
+        for j, s in enumerate(spans):
+            if s != s.strip():
+                raise ValueError(
+                    f"gold[{i}] 'answer_spans'[{j}] has leading/trailing whitespace — "
+                    "exact mode matches it as-is and would miss where normalized mode hits; "
+                    "strip it"
+                )
 
 
 def check_gold_chunk_coverage(
