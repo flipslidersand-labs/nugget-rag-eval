@@ -12,6 +12,7 @@ import json
 import ssl
 from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
@@ -303,8 +304,14 @@ def test_fetch_chunks_sanitizes_query(mock_open):
     mock_open.return_value = _cm(json.dumps({"results": []}).encode()).return_value
     fetch_chunks_for_paper("http://api", paper_id=1, query="key-value: 'test'")
     call_url = mock_open.call_args[0][0]
-    assert "-" not in call_url
-    assert "'" not in call_url
+    # urlencode は ' を %27 にするので、エンコード済み URL への "'" not in は常に真になる。
+    # 復号した q の値そのものを検証する。
+    q_values = parse_qs(urlparse(call_url).query)["q"]
+    assert len(q_values) == 1
+    q = q_values[0]
+    assert not set(q) & set("-:'")
+    # 無害な語は保たれ、記号は空白になる(空白の個数は固定しない)。
+    assert q.split() == ["key", "value", "test"]
 
 
 # ── fetch_per_query (mocked fetch_chunks_for_paper) ──────────────────────────

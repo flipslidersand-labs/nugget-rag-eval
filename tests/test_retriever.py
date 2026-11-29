@@ -401,3 +401,49 @@ def test_select_nuggets_order_is_the_ranking_the_picks_come_from(embed_fn, windo
         assert set(sel.order[:2]) <= set(sel.indices)
         if window == 0:
             assert sel.indices == sorted(sel.order[:2])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "結果は「改善した。」と述べた。",
+        "彼は「本当か！」と聞いた。",
+        "彼は『本当か？』と聞いた。",
+        "改善した（確認済み。）次の文。",
+        "改善した【注。】次の文。",
+        "彼は「「改善した。」」と述べた。",
+        "改善した。と述べた。",
+    ],
+)
+def test_join_nuggets_cjk_closers_rebuild_the_source_text(text):
+    """#429: 句点の後ろの閉じ括弧類も文に含まれるので、連結で原文にない空白を入れない。"""
+    sentences = split_sentences(text)
+    assert len(sentences) >= 2
+    assert _join_nuggets(sentences, list(range(len(sentences)))) == text
+
+
+def test_join_nuggets_cjk_closer_issue_reproduction():
+    assert (
+        _join_nuggets(["結果は「改善した。」", "と述べた。"], [0, 1])
+        == "結果は「改善した。」と述べた。"
+    )
+
+
+@pytest.mark.parametrize("closer", ["」", "』", "）", "】", ")", "]", "”"])
+@pytest.mark.parametrize("end", ["。", "！", "？"])
+def test_join_nuggets_no_space_after_cjk_end_plus_closers(end, closer):
+    assert _join_nuggets([f"あ{end}{closer}", "い。"], [0, 1]) == f"あ{end}{closer}い。"
+
+
+def test_join_nuggets_english_join_is_unchanged():
+    assert _join_nuggets(["One.", "Two."], [0, 1]) == "One. Two."
+    # An ASCII terminator before a closing quote/paren is not a CJK sentence end.
+    assert _join_nuggets(['He said "done."', "Next."], [0, 1]) == 'He said "done." Next.'
+    assert _join_nuggets(["It held (twice.)", "Next."], [0, 1]) == "It held (twice.) Next."
+    # A closer without a CJK terminator in front of it is not a CJK sentence end either.
+    assert _join_nuggets(["彼は「来た」", "次。"], [0, 1]) == "彼は「来た」 次。"
+
+
+def test_join_nuggets_seam_after_cjk_closer_is_unchanged():
+    out = _join_nuggets(["結果は「改善した。」", "中間。", "と述べた。"], [0, 2])
+    assert out == "結果は「改善した。」 ǀと述べた。"

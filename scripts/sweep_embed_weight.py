@@ -192,6 +192,15 @@ def main() -> None:
     ap.add_argument("--out-dir", type=Path, required=True)
     args = ap.parse_args()
 
+    # Results are keyed by the float weight, so a repeat (0.5 and 0.50, 0 and 0.0) would run
+    # evaluate twice and silently collapse into one row; stop before any file or network work.
+    dup_weights: list[float] = []
+    for i, w in enumerate(args.weights):
+        if w in args.weights[:i] and w not in dup_weights:
+            dup_weights.append(w)
+    if dup_weights:
+        sys.exit(f"[ERROR] --weights has duplicate value(s): {dup_weights}")
+
     by_paper = load_chunks_index(args.chunks, "--chunks")
     golds = {}
     for p in args.gold:

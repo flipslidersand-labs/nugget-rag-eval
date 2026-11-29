@@ -40,6 +40,21 @@ def test_float_between_0_1_bounds():
             float_between_0_1(bad)
 
 
+@pytest.mark.parametrize(
+    "bad", ["nan", "NaN", "-nan", "inf", "-inf", "Infinity", "1e999", "-1e999"]
+)
+def test_float_between_0_1_rejects_non_finite(bad):
+    """NaN / inf は範囲比較が偽になる性質に頼らず ArgumentTypeError になる(ゲート無効化を防ぐ)。"""
+    with pytest.raises(argparse.ArgumentTypeError, match=r"must be in \[0, 1\]"):
+        float_between_0_1(bad)
+
+
+@pytest.mark.parametrize("padded", [" 0.5 ", "0.5\n"])
+def test_float_between_0_1_accepts_surrounding_whitespace(padded):
+    """float() が前後の空白を許すので、そのまま受理される(現状の挙動を固定)。"""
+    assert float_between_0_1(padded) == 0.5
+
+
 def test_existing_file(tmp_path):
     f = tmp_path / "a.json"
     f.write_text("[]")
@@ -71,6 +86,14 @@ def test_load_json_errors_exit_with_message(tmp_path, content, expected):
     with pytest.raises(SystemExit) as exc:
         load_json(str(f), "gold")
     assert expected in str(exc.value.code)
+
+
+def test_load_json_directory_exits_with_message_not_traceback(tmp_path):
+    with pytest.raises(SystemExit) as exc:
+        load_json(str(tmp_path), "gold")
+    msg = str(exc.value.code)
+    assert msg.startswith("[ERROR] cannot read gold file: ")
+    assert str(tmp_path) in msg
 
 
 def test_fetch_papers_gold_set_invalid_utf8_has_no_traceback(tmp_path):

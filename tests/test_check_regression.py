@@ -228,6 +228,15 @@ def test_threshold_above_one_rejected_at_argparse(tmp_path):
     assert "must be in [0, 1]" in result.stderr
 
 
+@pytest.mark.parametrize("flag", ["--threshold", "--max-drop"])
+def test_nan_rejected_at_argparse(tmp_path, flag):
+    """NaN の --threshold / --max-drop は argparse エラー (exit 2)。比較が常に偽になり PASS するのを防ぐ。"""
+    c_path, g_path = _passing_data(tmp_path)
+    result = _run_main(["--chunks", str(c_path), "--gold", str(g_path), flag, "nan"])
+    assert result.returncode == 2
+    assert "must be in [0, 1]" in result.stderr
+
+
 def test_top_k_zero_rejected_at_argparse(tmp_path):
     """--top-k 0 は argparse エラー (exit 2)。空 retrieval による偽 FAIL を防ぐ。"""
     c_path, g_path = _passing_data(tmp_path)
@@ -524,6 +533,40 @@ def test_baseline_matching_metadata_passes(tmp_path):
     _write_json(b_path, base)
     result = _run_main(["--chunks", str(c_path), "--gold", str(g_path), "--baseline", str(b_path)])
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+# 存在しない --baseline は失敗ではなく「比較スキップ + [NOTE]」。現状の挙動を固定する。
+# [NOTE] は stdout に出る (stderr は診断専用で空)。--json など機械可読の出力は無い。
+
+
+def test_missing_baseline_is_skipped_with_note_and_exit_0(tmp_path):
+    c_path, g_path = _passing_data(tmp_path)
+    missing = tmp_path / "none.json"
+    result = _run_main(["--chunks", str(c_path), "--gold", str(g_path), "--baseline", str(missing)])
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"[NOTE] baseline not found ({missing}); drop check skipped" in result.stdout
+    assert "[NOTE]" not in result.stderr
+    assert "[PASS]" in result.stdout
+
+
+def test_missing_baseline_does_not_disable_threshold_gate(tmp_path):
+    c_path, g_path = _failing_data(tmp_path)
+    missing = tmp_path / "none.json"
+    result = _run_main(["--chunks", str(c_path), "--gold", str(g_path), "--baseline", str(missing)])
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "[NOTE] baseline not found" in result.stdout
+    assert "[FAIL] Recall regression detected" in result.stdout
+
+
+def test_baseline_directory_is_skipped_like_missing_file(tmp_path):
+    # check_baseline は Path.is_file() で判定するため、ディレクトリも同じスキップ扱い。
+    c_path, g_path = _passing_data(tmp_path)
+    result = _run_main(
+        ["--chunks", str(c_path), "--gold", str(g_path), "--baseline", str(tmp_path)]
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "[NOTE] baseline not found" in result.stdout
+    assert "drop check skipped" in result.stdout
 
 
 def test_real_baseline_hard_matches_current_run_settings(monkeypatch):
