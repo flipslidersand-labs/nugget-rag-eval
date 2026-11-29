@@ -17,6 +17,10 @@ _ABBREVIATIONS = frozenset({"e.g", "i.e", "fig", "eq", "cf", "vs"})
 # "No." / "Sec." are abbreviations only before a number ("No. 5", "Sec. 4"); "answer is no." and
 # "5 sec." (seconds) end a sentence.
 _NUMBER_ABBREVIATIONS = frozenset({"no", "sec"})
+# ...or before an uppercase roman numeral ("Sec. IV"). The numeral must be a whole word, closed by
+# whitespace or punctuation, so "Sec. IVY ..." splits. A lone "I" is also the pronoun ("5 sec. I
+# think"), so it counts only when punctuation follows at once ("Sec. I," / "Sec. I.").
+_ROMAN_NUMERAL = re.compile(r"(?:[IVXLC]{2,}|[VXLC])(?=[\s,.;:)\]!?]|$)|I(?=[,.;:)\]]|$)")
 # These can also end a sentence ("... apples, etc." / "Smith et al."): they stay joined unless the
 # next piece starts with an uppercase letter, which is read as a new sentence.
 _TERMINAL_ABBREVIATIONS = frozenset({"al", "etc"})
@@ -30,7 +34,7 @@ def _ends_with_abbreviation(segment: str, following: str) -> bool:
     if last in _ABBREVIATIONS:
         return True
     if last in _NUMBER_ABBREVIATIONS:
-        return following[:1].isdigit()
+        return following[:1].isdigit() or _ROMAN_NUMERAL.match(following) is not None
     return last in _TERMINAL_ABBREVIATIONS and not following[:1].isupper()
 
 

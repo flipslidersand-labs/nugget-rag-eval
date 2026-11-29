@@ -117,6 +117,33 @@ def test_split_sec_as_unit_splits_but_section_ref_stays():
     assert split_sentences("See Sec. 4 for details.") == ["See Sec. 4 for details."]
 
 
+def test_split_roman_numeral_section_ref_stays_joined():
+    cases = [
+        "See Sec. IV for details.",
+        "See Sec. II, Sec. III and Table No. VII.",
+        "See sec. IV for details.",
+        "Results (Sec. X) differ.",
+        "See Sec. I, then Sec. V.",
+        "See Sec. I.",
+    ]
+    for case in cases:
+        assert split_sentences(case) == [case]
+
+
+def test_split_roman_like_sentence_start_after_sec_still_splits():
+    assert split_sentences("We waited 5 sec. I think it ended.") == [
+        "We waited 5 sec.",
+        "I think it ended.",
+    ]
+    assert split_sentences("It took 5 sec. I am sure.") == ["It took 5 sec.", "I am sure."]
+    assert split_sentences("It took 5 sec. I'm sure.") == ["It took 5 sec.", "I'm sure."]
+    assert split_sentences("See Sec. IVY is here.") == ["See Sec.", "IVY is here."]
+    assert split_sentences("The answer is no. Iverson agrees.") == [
+        "The answer is no.",
+        "Iverson agrees.",
+    ]
+
+
 def test_split_mid_sentence_abbreviation_stays_before_lowercase_digit_or_paren():
     cases = [
         "Apples, etc. are fine.",
