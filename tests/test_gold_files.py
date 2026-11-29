@@ -93,12 +93,26 @@ def test_gold_file_count_matches_baseline_n(name):
 
 
 def foreign_chunk_papers(chunks: list[dict]) -> list[object]:
-    """同梱を許した論文の paper_id に入らないチャンクの paper_id (初出順、重複なし)。"""
+    """同梱を許した論文に入らないチャンクのキー (初出順、重複なし)。
+
+    `arxiv_id` と `paper_id` は、付いているものを両方とも見る。resolve_paper_key は
+    `arxiv_id` を優先するので、それだけを見ると、許可した arxiv_id を付けた別論文の
+    チャンク (paper_id は許可外) が素通りする。どちらも無いチャンクは None として返す。
+    """
     found: list[object] = []
-    for chunk in chunks:
-        key = resolve_paper_key(chunk)
-        if key not in BUNDLED_PAPER_IDS and key not in found:
+
+    def _add(key: object) -> None:
+        if key not in found:
             found.append(key)
+
+    for chunk in chunks:
+        arxiv_id, paper_id = chunk.get("arxiv_id"), chunk.get("paper_id")
+        if arxiv_id is None and paper_id is None:
+            _add(None)
+        if arxiv_id is not None and arxiv_id not in BUNDLED_ARXIV_IDS:
+            _add(arxiv_id)
+        if paper_id is not None and paper_id not in BUNDLED_PAPER_IDS:
+            _add(paper_id)
     return found
 
 
@@ -114,6 +128,24 @@ def test_foreign_chunk_papers_detects_unlisted_paper():
     foreign_id = next(v for v in ARXIV_MAP.values() if v not in BUNDLED_PAPER_IDS)
     chunks = [{"paper_id": allowed_id}, {"paper_id": foreign_id}, {"paper_id": foreign_id}]
     assert foreign_chunk_papers(chunks) == [foreign_id]
+
+
+def test_foreign_chunk_papers_checks_both_keys():
+    """許可した arxiv_id を付けても、paper_id が許可外なら検出する (逆も同じ)。キー無しも検出する。"""
+    allowed_arxiv = min(BUNDLED_ARXIV_IDS)
+    foreign_arxiv = next(a for a in ARXIV_MAP if a not in BUNDLED_ARXIV_IDS)
+    foreign_id = ARXIV_MAP[foreign_arxiv]
+    assert foreign_chunk_papers([{"arxiv_id": allowed_arxiv, "paper_id": foreign_id}]) == [
+        foreign_id
+    ]
+    assert foreign_chunk_papers(
+        [{"arxiv_id": foreign_arxiv, "paper_id": ARXIV_MAP[allowed_arxiv]}]
+    ) == [foreign_arxiv]
+    assert foreign_chunk_papers([{"text": "no key"}]) == [None]
+    assert (
+        foreign_chunk_papers([{"arxiv_id": allowed_arxiv, "paper_id": ARXIV_MAP[allowed_arxiv]}])
+        == []
+    )
 
 
 def test_ci_gold_is_verbatim_subset_of_gold_set_for_bundled_papers():
