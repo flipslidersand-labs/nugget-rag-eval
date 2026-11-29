@@ -13,9 +13,13 @@ _SENT_RE = re.compile(r"(?<=[。！？])(?![。！？])\s*|(?<=[.!?])\s+")
 _LEADING_CLOSERS = re.compile(r"[」』）)】\]〕》〉｝}”’]+")
 
 # A segment ending in one of these (case-insensitive) + "." is not a sentence end (#283).
-_ABBREVIATIONS = frozenset({"al", "e.g", "i.e", "fig", "eq", "sec", "vs", "cf", "etc"})
-# "No." is an abbreviation only before a number ("No. 5"); "answer is no." ends a sentence.
-_NUMBER_ABBREVIATIONS = frozenset({"no"})
+_ABBREVIATIONS = frozenset({"e.g", "i.e", "fig", "eq", "cf", "vs"})
+# "No." / "Sec." are abbreviations only before a number ("No. 5", "Sec. 4"); "answer is no." and
+# "5 sec." (seconds) end a sentence.
+_NUMBER_ABBREVIATIONS = frozenset({"no", "sec"})
+# These can also end a sentence ("... apples, etc." / "Smith et al."): they stay joined unless the
+# next piece starts with an uppercase letter, which is read as a new sentence.
+_TERMINAL_ABBREVIATIONS = frozenset({"al", "etc"})
 
 
 def _ends_with_abbreviation(segment: str, following: str) -> bool:
@@ -25,7 +29,9 @@ def _ends_with_abbreviation(segment: str, following: str) -> bool:
     last = words[-1].lstrip("([").lower() if words else ""  # "(e.g." / "[Fig."
     if last in _ABBREVIATIONS:
         return True
-    return last in _NUMBER_ABBREVIATIONS and following[:1].isdigit()
+    if last in _NUMBER_ABBREVIATIONS:
+        return following[:1].isdigit()
+    return last in _TERMINAL_ABBREVIATIONS and not following[:1].isupper()
 
 
 def split_sentences(text: str) -> list[str]:
