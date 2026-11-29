@@ -101,6 +101,66 @@ def test_validate_url_no_host_error_does_not_echo_url():
     assert "secret-token" not in str(ei.value)
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://localhost:8000",
+        "http://127.0.0.1:8000/embed",
+        "http://[::1]:8000",
+        "http://[::1]:8000/embed",
+        "https://example.com/path",
+        "https://example.com:443/path?x=1",
+        "http://example.com:",  # empty port means the scheme default
+        "http://example.com:65535",
+    ],
+)
+def test_validate_url_keeps_accepting_valid_urls(url):
+    validate_url(url)  # should not raise
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://:8080",
+        "http://:8080/path",
+        "https://:443",
+        "http://:",
+        "http://?key=secret-token",
+        "http://#secret-token",
+    ],
+)
+def test_validate_url_rejects_empty_hostname(url):
+    with pytest.raises(ValueError, match="no host") as ei:
+        validate_url(url)
+    assert "secret-token" not in str(ei.value)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://host:abc/",
+        "http://host:secret-token/",
+        "http://host:99999",
+        "http://host:65536",
+        "http://127.0.0.1:99999/embed",
+        "http://[::1]:abc",
+        "http://host:-1",
+    ],
+)
+def test_validate_url_rejects_invalid_port(url):
+    with pytest.raises(ValueError, match="invalid port") as ei:
+        validate_url(url)
+    assert "secret-token" not in str(ei.value)
+    assert "99999" not in str(ei.value)
+    assert ei.value.__cause__ is None
+    assert ei.value.__suppress_context__  # the urllib message echoes the port text
+
+
+def test_embed_client_rejects_invalid_port_base_url():
+    with pytest.raises(ValueError, match="invalid port"):
+        EmbedClient("http://example.invalid:abc")
+
+
 def test_embed_client_rejects_userinfo_base_url():
     with pytest.raises(ValueError, match="userinfo"):
         EmbedClient("http://user:secret-token@example.invalid:9092")
@@ -543,6 +603,74 @@ def test_malformed_vector_elements_raise_embed_error_without_retry(mock_open, mo
     mock_sleep.assert_not_called()
     assert "Infinity" not in str(ei.value) and "'a'" not in str(ei.value)
     assert "0" * 50 not in str(ei.value)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        10**200,
+        -(10**200),
+        1e200,
+        -1e200,
+        1.5e100,
+        10**101,
+        10**400,  # float() would raise OverflowError
+    ],
+)
+def test_validate_vectors_rejects_too_large_values_without_echo(bad):
+    """Values whose square could overflow in cosine_similarity are rejected (position/type only)."""
+    from nugget_rag.embedder import validate_vectors
+
+    with pytest.raises(EmbedError, match="vector 1 element 0") as ei:
+        validate_vectors([[0.1], [bad, 1]])
+    assert str(bad)[:12] not in str(ei.value)
+    assert "int" in str(ei.value) or "float" in str(ei.value)
+
+
+def test_validate_vectors_accepts_values_at_limit_and_cosine_is_finite():
+    """Accepted vectors give a finite cosine, even at the bound and at a large dimension."""
+    import math
+
+    from nugget_rag.embedder import MAX_ABS_ELEMENT, validate_vectors
+
+    dim = 100_000
+    vecs = [[MAX_ABS_ELEMENT] * dim, [-MAX_ABS_ELEMENT] * dim, [int(MAX_ABS_ELEMENT)] * dim]
+    validate_vectors(vecs)
+    for a in vecs:
+        for b in vecs:
+            assert math.isfinite(cosine_similarity(a, b))
+    assert cosine_similarity(vecs[0], vecs[0]) == pytest.approx(1.0)
+
+
+def test_validate_vectors_rejects_just_over_limit():
+    from nugget_rag.embedder import MAX_ABS_ELEMENT, validate_vectors
+
+    with pytest.raises(EmbedError, match="vector 0 element 0"):
+        validate_vectors([[MAX_ABS_ELEMENT * 1.0000001]])
+
+
+@patch("nugget_rag.embedder.urlopen")
+def test_embed_oversized_value_raises_embed_error(mock_open):
+    mock_open.return_value = _make_cm_mock(b'{"vectors": [[1e200, 1]]}').return_value
+    with pytest.raises(EmbedError, match="vector 0 element 0"):
+        EmbedClient("http://localhost:9092").embed(["a"])
+
+
+def test_embed_vectors_null_message_names_vectors_type_not_missing_key():
+    """`"vectors": null` with 'embeddings' present: keys exist, so the error is about type (no fallback)."""
+    body = b'{"vectors": null, "embeddings": [[0.1]]}'
+    with patch("nugget_rag.embedder.urlopen", _make_cm_mock(body)):
+        with pytest.raises(EmbedError) as ei:
+            _client().embed(["hello"])
+    msg = str(ei.value)
+    assert "'vectors' must be a list, got NoneType" in msg
+    assert "Expected 'vectors' or 'embeddings' key" not in msg
+
+
+def test_embed_embeddings_null_message_names_embeddings_type():
+    with patch("nugget_rag.embedder.urlopen", _make_cm_mock(b'{"embeddings": null}')):
+        with pytest.raises(EmbedError, match="'embeddings' must be a list, got NoneType"):
+            _client().embed(["hello"])
 
 
 @patch("nugget_rag.embedder.urlopen")

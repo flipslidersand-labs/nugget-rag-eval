@@ -3,8 +3,10 @@
 import re
 
 # CJK terminators split even without trailing whitespace; ASCII terminators need it,
-# so decimals ("0.5", "88.3%") and "Fig.2" are not cut.
-_SENT_RE = re.compile(r"(?<=[。！？])\s*|(?<=[.!?])\s+")
+# so decimals ("0.5", "88.3%") and "Fig.2" are not cut. A run of CJK terminators ("！！",
+# "？！", "。。") is one sentence end: the cut goes after the last one, so no sentence is
+# just a symbol.
+_SENT_RE = re.compile(r"(?<=[。！？])(?![。！？])\s*|(?<=[.!?])\s+")
 
 # Closing brackets/quotes that follow a CJK terminator belong to that sentence: the split at
 # "。" would otherwise leave "」と述べた。" as a fragment (#304).
