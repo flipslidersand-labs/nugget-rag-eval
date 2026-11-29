@@ -192,6 +192,14 @@ def test_require_writable_parent_accepts_a_writable_directory(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
+def test_require_writable_parent_accepts_an_existing_regular_file(tmp_path):
+    # Overwriting is normal use (refreshing a baseline); refusing it would block the refresh.
+    out = tmp_path / "x.json"
+    out.write_text("old", encoding="utf-8")
+    require_writable_parent(out, "--json")
+    assert out.read_text(encoding="utf-8") == "old"  # the check does not touch it
+
+
 def test_require_writable_parent_rejects_missing_parent_file_parent_and_dir_target(tmp_path):
     (tmp_path / "f").write_text("x", encoding="utf-8")
     for bad in (tmp_path / "nope" / "x.json", tmp_path / "f" / "x.json", tmp_path):
