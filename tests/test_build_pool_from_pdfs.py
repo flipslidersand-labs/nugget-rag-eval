@@ -44,6 +44,40 @@ def test_chunk_text_empty_returns_empty():
     assert chunk_text("", target_words=10) == []
 
 
+_SIX_WORD_SENTENCES = [f"Sentence number {i} has exactly six." for i in range(5)]
+
+
+@pytest.mark.parametrize(
+    ("target_words", "sentences_per_chunk"),
+    [
+        (1, 1),  # every sentence exceeds the target: one sentence per chunk
+        (11, 1),  # 6 + 6 = 12 > 11: split
+        (12, 2),  # 6 + 6 = 12 == 12: joined (the boundary is "> target")
+        (13, 2),  # 18 > 13: pairs
+        (18, 3),  # 18 == 18: triples
+    ],
+)
+def test_chunk_text_boundary_at_target_words(target_words, sentences_per_chunk):
+    sentences = _SIX_WORD_SENTENCES
+    chunks = chunk_text(" ".join(sentences), target_words=target_words)
+    expected = [
+        " ".join(sentences[i : i + sentences_per_chunk])
+        for i in range(0, len(sentences), sentences_per_chunk)
+    ]
+    assert chunks == expected
+    # implementation-independent: nothing lost or reordered, no empty chunk
+    assert " ".join(chunks) == " ".join(sentences)
+    assert all(c.strip() for c in chunks)
+    # a chunk only exceeds the target when it is a single (oversized) sentence
+    assert all(len(c.split()) <= target_words or c in sentences for c in chunks)
+
+
+@pytest.mark.parametrize("text", [" ", "   \n\t ", "Only one. "])
+def test_chunk_text_skips_whitespace_only_pieces(text):
+    chunks = chunk_text(text, target_words=1)
+    assert chunks == ([] if not text.strip() else ["Only one."])
+
+
 class _FakePopen:
     """Stand-in for subprocess.Popen: canned stdout/stderr bytes, no real process."""
 
