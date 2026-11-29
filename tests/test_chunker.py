@@ -141,3 +141,57 @@ def test_split_keeps_stacked_closers():
 def test_split_closer_only_tail_is_not_a_sentence():
     assert split_sentences("「改善した。」") == ["「改善した。」"]
     assert split_sentences("一文目。二文目。」") == ["一文目。", "二文目。」"]
+
+
+def test_split_consecutive_cjk_terminators_are_one_sentence_end():
+    # "！！" / "？！" / "。。" must not leave a symbol-only sentence.
+    assert split_sentences("すごい！！次") == ["すごい！！", "次"]
+    assert split_sentences("本当ですか？！はい") == ["本当ですか？！", "はい"]
+    assert split_sentences("終わり。。次") == ["終わり。。", "次"]
+    assert split_sentences("終わり。。。次") == ["終わり。。。", "次"]
+    assert split_sentences("すごい！？ 次") == ["すごい！？", "次"]
+    assert split_sentences("えっ…！？　まさか。") == ["えっ…！？", "まさか。"]
+
+
+def test_split_consecutive_terminators_keep_closers_with_previous_sentence():
+    assert split_sentences("「まさか！？」と言った。次") == ["「まさか！？」", "と言った。", "次"]
+    assert split_sentences("なに？！」と彼は言った。次") == ["なに？！」", "と彼は言った。", "次"]
+
+
+def test_split_consecutive_terminators_never_yield_symbol_only_sentence():
+    texts = [
+        "すごい！！次",
+        "本当ですか？！はい",
+        "終わり。。次",
+        "えっ…！？　まさか。",
+        "「まさか！？」と言った。",
+    ]
+    for text in texts:
+        for sentence in split_sentences(text):
+            assert sentence.strip("。！？」") != "", (text, sentence)
+
+
+def test_split_single_terminator_output_is_unchanged():
+    assert split_sentences("今日は晴れ。明日は雨。") == ["今日は晴れ。", "明日は雨。"]
+    assert split_sentences("すごい！ 次") == ["すごい！", "次"]
+    assert split_sentences("Hello world. This is 0.5 and Fig.2. Next one! Really? Yes.") == [
+        "Hello world.",
+        "This is 0.5 and Fig.2.",
+        "Next one!",
+        "Really?",
+        "Yes.",
+    ]
+    assert split_sentences("RAG は検索拡張生成です。It uses BM25. 精度は88.3%です。次へ。") == [
+        "RAG は検索拡張生成です。",
+        "It uses BM25.",
+        "精度は88.3%です。",
+        "次へ。",
+    ]
+
+
+def test_split_consecutive_terminators_rejoin_to_the_source():
+    from nugget_rag.retriever import _join_nuggets
+
+    for text in ["すごい！！次", "本当ですか？！はい", "終わり。。次", "終わり。。。次"]:
+        sentences = split_sentences(text)
+        assert _join_nuggets(sentences, list(range(len(sentences)))) == text
