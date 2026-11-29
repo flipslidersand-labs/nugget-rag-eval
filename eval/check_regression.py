@@ -36,7 +36,7 @@ from eval.cli_helpers import (
     float_between_0_1,
     non_negative_int,
     positive_int,
-    write_json_atomic,
+    write_json_or_exit,
 )
 from eval.evaluate import (
     EvalConfig,
@@ -272,8 +272,11 @@ def main() -> None:
     pop_diagnostics(result)
 
     if args.write_baseline:
-        write_json_atomic(
-            Path(args.write_baseline), build_baseline(result, args.gold), trailing_newline=True
+        write_json_or_exit(
+            Path(args.write_baseline),
+            build_baseline(result, args.gold),
+            "baseline",
+            trailing_newline=True,
         )
         print(f"[WRITTEN] baseline: {args.write_baseline}")
         return

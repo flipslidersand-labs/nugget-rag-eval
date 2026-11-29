@@ -109,6 +109,27 @@ def test_main_out_leaves_the_original(monkeypatch, tmp_path):
     assert g.read_text() == before and len(json.loads(out.read_text(encoding="utf-8"))) == 3
 
 
+def test_main_out_to_a_missing_directory_is_an_error_not_a_traceback(monkeypatch, tmp_path):
+    g, r = _files(tmp_path)
+    out = tmp_path / "no_such_dir" / "new.json"
+    monkeypatch.setattr(sys, "argv", ["apply", str(r), "--gold", str(g), "--out", str(out)])
+    with pytest.raises(SystemExit) as exc:
+        ar.main()
+    assert str(exc.value.code).startswith("[ERROR] cannot write gold: ")
+
+
+def test_main_write_failure_keeps_the_original_gold(monkeypatch, tmp_path):
+    g, r = _files(tmp_path)
+    before = g.read_text()
+    out = tmp_path / "afile" / "new.json"  # parent is a regular file
+    (tmp_path / "afile").write_text("x", encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["apply", str(r), "--gold", str(g), "--out", str(out)])
+    with pytest.raises(SystemExit) as exc:
+        ar.main()
+    assert str(exc.value.code).startswith("[ERROR] cannot write gold: ")
+    assert g.read_text() == before
+
+
 def test_main_error_exits_without_writing(monkeypatch, tmp_path):
     g, r = _files(tmp_path)
     r.write_text(SHEET.replace("3. 2508.11845", "3. 2601.10849"), encoding="utf-8")
