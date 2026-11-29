@@ -101,6 +101,47 @@ def test_split_no_as_answer_word_splits():
     assert split_sentences("The answer is no. Next we go.") == ["The answer is no.", "Next we go."]
 
 
+def test_split_sentence_final_etc_splits_before_capital():
+    assert split_sentences("See etc. Next.") == ["See etc.", "Next."]
+
+
+def test_split_sentence_final_et_al_splits_before_capital():
+    assert split_sentences("Smith et al. Then we ran it.") == ["Smith et al.", "Then we ran it."]
+
+
+def test_split_sec_as_unit_splits_but_section_ref_stays():
+    assert split_sentences("We tested 5 sec. Then it ended.") == [
+        "We tested 5 sec.",
+        "Then it ended.",
+    ]
+    assert split_sentences("See Sec. 4 for details.") == ["See Sec. 4 for details."]
+
+
+def test_split_mid_sentence_abbreviation_stays_before_lowercase_digit_or_paren():
+    cases = [
+        "Apples, etc. are fine.",
+        "Apples, etc. (and more) are fine.",
+        "Smith et al. (2020) showed gains.",
+        "Dense vs. sparse retrieval.",
+        "Dense vs. 2 sparse retrievers.",
+        "Fig. 3 shows it.",
+        "Use tools, e.g. the parser.",
+        "That is, i.e. the same.",
+    ]
+    for case in cases:
+        assert split_sentences(case) == [case]
+
+
+def test_split_vs_stays_joined_before_capitalized_acronym():
+    assert split_sentences("Compare BM25 vs. DPR here.") == ["Compare BM25 vs. DPR here."]
+    assert split_sentences("BM25 vs. dense retrieval.") == ["BM25 vs. dense retrieval."]
+
+
+def test_split_sentence_final_abbreviation_known_trade_off():
+    # An uppercase continuation after "et al." is read as a new sentence even mid-sentence.
+    assert split_sentences("Smith et al. We showed gains.") == ["Smith et al.", "We showed gains."]
+
+
 def test_split_keeps_parenthesized_abbreviations_intact():
     assert split_sentences("Scores (e.g. BM25) vary. See [Fig. 3] for details.") == [
         "Scores (e.g. BM25) vary.",
