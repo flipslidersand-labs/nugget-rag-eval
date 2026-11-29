@@ -30,6 +30,8 @@ python eval/evaluate.py --chunks <chunks.json> --gold eval/gold_set.json
 python eval/check_regression.py --chunks data/chunks_large.json --gold eval/gold_set_ci.json --threshold 0.95
 ```
 
+If you fork this repository and run its CI, define the Actions variable `GATE_RUNNER` (repository or organization level) first: every job reads it for `runs-on` and has no fallback, so with it undefined no job can pick a runner and none start.
+
 ### Documentation
 
 - [Spec: CLIs and data formats](docs/spec/cli-and-data-formats.md) — flags, input files, exit codes
@@ -205,6 +207,8 @@ python eval/check_regression.py \
 ```
 
 Recall@5 がいずれかのモードで閾値を下回ると exit 1 で CI を落とす。
+
+fork して CI を動かす場合は、先にリポジトリ（または organization）の Actions 変数 `GATE_RUNNER` を定義すること。全ジョブが `runs-on` にこの変数を使い、フォールバックは無いため、未定義だとどのジョブも runner を選べず開始されない。
 
 ### 難問セットの回帰チェック（ローカル実行・助言）
 
