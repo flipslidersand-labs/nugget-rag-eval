@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import ipaddress
 import json
-import math
 import os
 import sys
 from urllib.error import HTTPError
@@ -33,6 +32,13 @@ MAX_BATCH_SIZE = 256
 # Response body cap. A full batch is ~256 vectors x 768 dims x ~25 B of JSON text
 # (about 5 MB), so 32 MiB leaves wide headroom while still bounding memory use.
 MAX_RESPONSE_BYTES = 32 * 1024 * 1024
+
+
+# Per-element magnitude bound for embedding vectors. cosine_similarity squares each
+# element and sums them: the sum is at most dim * bound**2 = dim * 1e200, which stays
+# below the float max (~1.8e308) for any dim up to ~1e108, so an accepted vector never
+# overflows or yields nan there. Real embeddings are O(1), so 1e100 is far above them.
+MAX_ABS_ELEMENT = 1e100
 
 
 def _is_plain_http_remote(url: str) -> bool:
@@ -56,7 +62,7 @@ class EmbedError(RuntimeError):
 
 
 def validate_vectors(vecs: list) -> None:
-    """Raise EmbedError unless every vector is a non-empty list of finite int/float (#326).
+    """Raise EmbedError unless every vector is a non-empty list of int/float, |x| <= MAX_ABS_ELEMENT (#326).
 
     Messages carry only positions and type names, never the offending values.
     Dimension agreement across vectors is checked downstream (#251).
@@ -75,15 +81,12 @@ def validate_vectors(vecs: list) -> None:
                     f"Unexpected embedding response format: vector {i} element {j} "
                     f"must be a number, got {type(x).__name__}"
                 )
-            # float(x) overflows for huge ints, and cosine_similarity (math.sqrt) would too.
-            try:
-                finite = math.isfinite(float(x))
-            except OverflowError:
-                finite = False
-            if not finite:
+            # abs(x) <= bound compares int/float exactly (no float() conversion, so a
+            # huge int cannot raise OverflowError); it is False for nan, inf and too-large values.
+            if not abs(x) <= MAX_ABS_ELEMENT:
                 raise EmbedError(
                     f"Unexpected embedding response format: vector {i} element {j} "
-                    f"is not a finite float-representable number"
+                    f"({type(x).__name__}) is not a finite number within +/-{MAX_ABS_ELEMENT:g}"
                 )
 
 
@@ -176,14 +179,16 @@ class EmbedClient:
             )
         # Select by key presence, not truthiness: an empty "vectors" list is a
         # count mismatch, not a missing key (#329).
-        vecs = resp["vectors"] if "vectors" in resp else resp.get("embeddings")
-        if vecs is None:
+        key = "vectors" if "vectors" in resp else "embeddings"
+        if key not in resp:
             raise EmbedError(
                 f"Expected 'vectors' or 'embeddings' key in response, got: {list(resp)}"
             )
+        vecs = resp[key]
         if not isinstance(vecs, list):
             raise EmbedError(
-                f"Unexpected embedding response format: vectors must be a list, got {type(vecs).__name__}"
+                f"Unexpected embedding response format: '{key}' must be a list, "
+                f"got {type(vecs).__name__}"
             )
         if len(vecs) != len(texts):
             raise EmbedError(

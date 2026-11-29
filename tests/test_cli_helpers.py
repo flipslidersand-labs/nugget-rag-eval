@@ -40,6 +40,21 @@ def test_float_between_0_1_bounds():
             float_between_0_1(bad)
 
 
+@pytest.mark.parametrize(
+    "bad", ["nan", "NaN", "-nan", "inf", "-inf", "Infinity", "1e999", "-1e999"]
+)
+def test_float_between_0_1_rejects_non_finite(bad):
+    """NaN / inf は範囲比較が偽になる性質に頼らず ArgumentTypeError になる(ゲート無効化を防ぐ)。"""
+    with pytest.raises(argparse.ArgumentTypeError, match=r"must be in \[0, 1\]"):
+        float_between_0_1(bad)
+
+
+@pytest.mark.parametrize("padded", [" 0.5 ", "0.5\n"])
+def test_float_between_0_1_accepts_surrounding_whitespace(padded):
+    """float() が前後の空白を許すので、そのまま受理される(現状の挙動を固定)。"""
+    assert float_between_0_1(padded) == 0.5
+
+
 def test_existing_file(tmp_path):
     f = tmp_path / "a.json"
     f.write_text("[]")

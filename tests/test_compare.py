@@ -72,6 +72,44 @@ def test_compare_distinguishable_when_full_clearly_better():
     assert out["recall_retained"] == pytest.approx(0.381, abs=1e-3)
 
 
+def test_compare_distinguishable_when_nugget_clearly_better():
+    # mirror of the case above: the negative-direction branch (ci[1] < 0)
+    nug = [True] * 21 + [False] * 19
+    full = [True] * 8 + [False] * 32  # nested: every full hit is also a nugget hit
+    out = compare(full, nug, full_tokens=280.0, nugget_tokens=70.0)
+    assert out["counts"]["full_only"] == 0
+    assert out["recall_diff"] == pytest.approx(-0.325)
+    assert out["distinguishable"] is True
+    assert out["mcnemar_p"] < 0.05
+    assert out["recall_diff_ci95"][1] < 0
+    # values below are for the default bootstrap seed (BOOTSTRAP_SEED = 0)
+    assert out["recall_diff_ci95"] == pytest.approx([-0.475, -0.175])
+
+
+@pytest.mark.parametrize(
+    ("full_only", "nugget_only", "expected_diff", "expected_ci"),
+    [
+        # values below are for the default bootstrap seed (BOOTSTRAP_SEED = 0)
+        (7, 1, 0.2, [0.033, 0.367]),
+        (1, 7, -0.2, [-0.367, -0.033]),
+    ],
+)
+def test_compare_not_distinguishable_when_p_fails_but_interval_excludes_zero(
+    full_only, nugget_only, expected_diff, expected_ci
+):
+    # 7 vs 1 discordant pairs: p = 0.0703 (>= 0.05) while the 95% interval
+    # already excludes 0 on either side, so only the p condition can refuse it
+    full = [True] * full_only + [False] * nugget_only + [True] * 10 + [False] * 12
+    nug = [False] * full_only + [True] * nugget_only + [True] * 10 + [False] * 12
+    out = compare(full, nug, 100.0, 100.0)
+    assert out["mcnemar_p"] == pytest.approx(0.0703)
+    lo, hi = out["recall_diff_ci95"]
+    assert lo > 0 or hi < 0
+    assert out["recall_diff"] == pytest.approx(expected_diff)
+    assert out["recall_diff_ci95"] == pytest.approx(expected_ci)
+    assert out["distinguishable"] is False
+
+
 def test_compare_not_distinguishable_when_identical():
     hits = [True, False, True, True]
     out = compare(hits, hits, 100.0, 100.0)

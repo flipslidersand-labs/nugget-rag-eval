@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 from pathlib import Path
@@ -19,9 +20,9 @@ if TYPE_CHECKING:
 
 
 def float_between_0_1(v: str) -> float:
-    """Argparse type: a float in [0.0, 1.0]."""
+    """Argparse type: a finite float in [0.0, 1.0] (NaN / inf are rejected explicitly)."""
     f = float(v)
-    if not (0.0 <= f <= 1.0):
+    if not math.isfinite(f) or f < 0.0 or f > 1.0:
         raise argparse.ArgumentTypeError(f"must be in [0, 1], got {f}")
     return f
 
