@@ -32,10 +32,11 @@ RETRYABLE_EXCEPTIONS = (URLError, *READ_ERRORS)
 
 
 def validate_url(url: str) -> None:
-    """Reject non-HTTP(S) schemes, URLs without a host, and URLs with userinfo.
+    """Reject non-HTTP(S) schemes, URLs without a host, bad ports, and URLs with userinfo.
 
     This pins the scheme (blocks file://, ftp://, etc.), requires a non-empty
-    host, and refuses ``user:pass@host`` (credentials belong in EMBEDDING_API_KEY).
+    host (``http://:8080`` has none), rejects a port that is not an integer in
+    0-65535, and refuses ``user:pass@host`` (credentials belong in EMBEDDING_API_KEY).
     Error messages never echo the URL, since it may carry secrets. It does NOT
     restrict target hosts: the client is meant
     for LAN-internal services, so internal IPs are intentionally allowed.
@@ -49,8 +50,13 @@ def validate_url(url: str) -> None:
         )
     if "@" in parsed.netloc:
         raise ValueError("URL must not contain userinfo (user:pass@host)")
-    if not parsed.netloc:
+    if not parsed.hostname:
         raise ValueError("URL has no host")
+    try:
+        _ = parsed.port  # raises ValueError for a non-numeric or out-of-range port
+    except ValueError:
+        # from None: urllib's own message quotes the port text, which is part of the URL
+        raise ValueError("URL has an invalid port") from None
 
 
 class _NoRedirectHandler(HTTPRedirectHandler):
@@ -128,7 +134,15 @@ def request_with_retry(
     (5xx/408/429) or any of *retryable_exceptions*. Any other exception, including
     a non-retryable HTTPError (closed first), propagates unchanged. When retries
     are exhausted the last exception is re-raised.
+
+    Raises ValueError, before *open_fn* is called, when *max_retries* or *backoff* is
+    negative (0 is valid: a single attempt / no wait). Checked with explicit raises,
+    not assert, so ``python -O`` keeps the check.
     """
+    if max_retries < 0:
+        raise ValueError(f"max_retries must be >= 0, got {max_retries}")
+    if backoff < 0:
+        raise ValueError(f"backoff must be >= 0, got {backoff}")
     last_exc: BaseException | None = None
     for attempt in range(max_retries + 1):
         delay = backoff * (2**attempt)
@@ -145,5 +159,6 @@ def request_with_retry(
             last_exc = exc
         if attempt < max_retries:
             time.sleep(delay)
-    assert last_exc is not None  # loop always runs at least once
+    if last_exc is None:  # pragma: no cover - max_retries >= 0 makes the loop run at least once
+        raise RuntimeError("request_with_retry finished without an attempt")
     raise last_exc

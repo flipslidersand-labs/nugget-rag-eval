@@ -93,6 +93,10 @@ def pdf_to_text(pdf: Path) -> str:
                 raise RuntimeError(
                     f"pdftotext timed out after {PDFTOTEXT_TIMEOUT_SEC}s for {pdf.name}"
                 ) from exc
+            except BaseException:
+                # Ctrl-C etc.: stop the child first, or the join below waits for it to exit.
+                proc.kill()
+                raise
             finally:
                 for t in readers:
                     t.join()

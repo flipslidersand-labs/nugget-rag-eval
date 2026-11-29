@@ -100,6 +100,57 @@ def test_invalid_config_values_raise(kwargs, msg):
         EvalConfig(**kwargs)
 
 
+@pytest.mark.parametrize(
+    "kwargs, msg",
+    [
+        ({"top_k": 0}, "top_k.*>= 1"),
+        ({"top_k": -1}, "top_k.*>= 1"),
+        ({"top_k": True}, "top_k.*int"),
+        ({"top_k": 2.0}, "top_k.*int"),
+        ({"top_k": "5"}, "top_k.*int"),
+        ({"nuggets_per_chunk": 0}, "nuggets_per_chunk.*>= 1"),
+        ({"nuggets_per_chunk": -1}, "nuggets_per_chunk.*>= 1"),
+        ({"nuggets_per_chunk": True}, "nuggets_per_chunk.*int"),
+        ({"nuggets_per_chunk": 1.0}, "nuggets_per_chunk.*int"),
+        ({"nugget_window": -1}, "nugget_window.*>= 0"),
+        ({"nugget_window": False}, "nugget_window.*int"),
+        ({"nugget_window": 1.0}, "nugget_window.*int"),
+        ({"embed_weight": 1.5}, "embed_weight.*\\[0, 1\\]"),
+        ({"embed_weight": -0.1}, "embed_weight.*\\[0, 1\\]"),
+        ({"embed_weight": 7}, "embed_weight.*\\[0, 1\\]"),
+        ({"embed_weight": float("nan")}, "embed_weight.*\\[0, 1\\]"),
+        ({"embed_weight": float("inf")}, "embed_weight.*\\[0, 1\\]"),
+        ({"embed_weight": True}, "embed_weight.*number"),
+        ({"embed_weight": "0.5"}, "embed_weight.*number"),
+    ],
+)
+def test_out_of_range_numeric_config_values_raise(kwargs, msg):
+    with pytest.raises(ValueError, match=msg):
+        EvalConfig(**kwargs)
+
+
+def test_legacy_keyword_out_of_range_raises(by_paper):
+    with pytest.raises(ValueError, match="embed_weight"):
+        evaluate(by_paper, GOLD, embed_weight=1.5)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"top_k": 1},
+        {"nuggets_per_chunk": 1},
+        {"nugget_window": 0},
+        {"embed_weight": 0.0},
+        {"embed_weight": 1.0},
+        {"embed_weight": 0},
+        {"embed_weight": 1},
+        {"embed_weight": 0.25},
+    ],
+)
+def test_boundary_numeric_config_values_are_accepted(kwargs):
+    assert EvalConfig(**kwargs)
+
+
 def test_cli_nuggets_per_chunk_is_passed_through(monkeypatch, tmp_path, capsys):
     c, g = tmp_path / "c.json", tmp_path / "g.json"
     c.write_text(json.dumps(CHUNKS), encoding="utf-8")
