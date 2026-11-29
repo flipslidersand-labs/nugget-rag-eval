@@ -132,6 +132,11 @@ def test_split_mid_sentence_abbreviation_stays_before_lowercase_digit_or_paren()
         assert split_sentences(case) == [case]
 
 
+def test_split_vs_stays_joined_before_capitalized_acronym():
+    assert split_sentences("Compare BM25 vs. DPR here.") == ["Compare BM25 vs. DPR here."]
+    assert split_sentences("BM25 vs. dense retrieval.") == ["BM25 vs. dense retrieval."]
+
+
 def test_split_sentence_final_abbreviation_known_trade_off():
     # An uppercase continuation after "et al." is read as a new sentence even mid-sentence.
     assert split_sentences("Smith et al. We showed gains.") == ["Smith et al.", "We showed gains."]

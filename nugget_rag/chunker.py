@@ -13,13 +13,13 @@ _SENT_RE = re.compile(r"(?<=[。！？])(?![。！？])\s*|(?<=[.!?])\s+")
 _LEADING_CLOSERS = re.compile(r"[」』）)】\]〕》〉｝}”’]+")
 
 # A segment ending in one of these (case-insensitive) + "." is not a sentence end (#283).
-_ABBREVIATIONS = frozenset({"e.g", "i.e", "fig", "eq", "cf"})
+_ABBREVIATIONS = frozenset({"e.g", "i.e", "fig", "eq", "cf", "vs"})
 # "No." / "Sec." are abbreviations only before a number ("No. 5", "Sec. 4"); "answer is no." and
 # "5 sec." (seconds) end a sentence.
 _NUMBER_ABBREVIATIONS = frozenset({"no", "sec"})
 # These can also end a sentence ("... apples, etc." / "Smith et al."): they stay joined unless the
 # next piece starts with an uppercase letter, which is read as a new sentence.
-_TERMINAL_ABBREVIATIONS = frozenset({"al", "vs", "etc"})
+_TERMINAL_ABBREVIATIONS = frozenset({"al", "etc"})
 
 
 def _ends_with_abbreviation(segment: str, following: str) -> bool:
