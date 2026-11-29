@@ -314,6 +314,18 @@ def test_fetch_chunks_sanitizes_query(mock_open):
     assert q.split() == ["key", "value", "test"]
 
 
+@pytest.mark.parametrize("query", ["---", "!!!", "-- !! ::"])
+@patch("scripts.fetch_papers.urlopen")
+def test_fetch_chunks_symbol_only_query_sends_empty_q(mock_open, query):
+    """空の q を送る現状を固定する。FetchError 化する場合はこのテストを改める。"""
+    mock_open.return_value = _cm(json.dumps({"results": []}).encode()).return_value
+    chunks = fetch_chunks_for_paper("http://api", paper_id=1, query=query)
+    assert chunks == []
+    assert mock_open.call_count == 1
+    call_url = mock_open.call_args[0][0]
+    assert parse_qs(urlparse(call_url).query, keep_blank_values=True)["q"] == [""]
+
+
 # ── fetch_per_query (mocked fetch_chunks_for_paper) ──────────────────────────
 
 

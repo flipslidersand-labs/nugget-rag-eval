@@ -36,6 +36,7 @@ from eval.cli_helpers import (
     float_between_0_1,
     non_negative_int,
     positive_int,
+    require_writable_parent,
     write_json_or_exit,
 )
 from eval.evaluate import (
@@ -255,6 +256,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.write_baseline and args.baseline:
         parser.error("--write-baseline and --baseline cannot be used together")
+    if args.write_baseline:  # fail now, not after the evaluation has run
+        require_writable_parent(Path(args.write_baseline), "baseline")
 
     chunks_by_paper, gold = load_inputs(args.chunks, args.gold)
 
