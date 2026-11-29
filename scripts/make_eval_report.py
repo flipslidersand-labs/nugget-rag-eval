@@ -19,7 +19,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from eval.cli_helpers import non_negative_int, write_json_atomic
+from eval.cli_helpers import non_negative_int, require_writable_parent, write_json_or_exit
 from eval.evaluate import (
     evaluate,
     format_diagnostics,
@@ -129,6 +129,8 @@ def main() -> None:
     ap.add_argument("--scopes", nargs="+", choices=["paper", "all"], default=["paper", "all"])
     ap.add_argument("--json", type=Path, help="also write the raw rows here")
     args = ap.parse_args()
+    if args.json:  # fail now, not after the whole matrix has run
+        require_writable_parent(args.json, "--json")
 
     try:
         pools = {}
@@ -153,7 +155,7 @@ def main() -> None:
         sys.exit(f"[ERROR] {exc}")
     print(format_markdown(rows))
     if args.json:
-        write_json_atomic(args.json, rows, indent=1)
+        write_json_or_exit(args.json, rows, "--json", indent=1)
 
 
 if __name__ == "__main__":

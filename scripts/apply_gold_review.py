@@ -24,7 +24,7 @@ import re
 import sys
 from pathlib import Path
 
-from eval.cli_helpers import existing_file, write_json_atomic
+from eval.cli_helpers import existing_file, write_json_or_exit
 from eval.evaluate import load_gold
 
 VERDICTS = {"○": "ok", "△": "fix", "×": "ng", "未判定": "none"}
@@ -128,7 +128,7 @@ def main() -> None:
     if target is None:
         print("\n(dry run: pass --write or --out to save)")
         return
-    write_json_atomic(target, kept, trailing_newline=True)
+    write_json_or_exit(target, kept, "gold", trailing_newline=True)
     print(f"\nwrote {len(kept)} items to {target}")
 
 

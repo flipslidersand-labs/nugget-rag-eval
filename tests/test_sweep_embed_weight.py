@@ -225,6 +225,19 @@ def test_main_reports_a_short_embedding_response_as_error(monkeypatch, tmp_path)
     assert msg.startswith("[ERROR] ") and "vectors for" in msg
 
 
+def test_main_summary_write_failure_is_an_error_not_a_traceback(monkeypatch, tmp_path):
+    out_dir = tmp_path / "out"
+    (out_dir / "summary.json").mkdir(parents=True)  # os.replace onto a directory -> OSError
+    msg = _run_main(monkeypatch, tmp_path, GOLD, lambda ts: [[1.0, 0.5] for _ in ts])
+    assert msg.startswith("[ERROR] cannot write sweep summary: ")
+
+
+def test_save_cache_failure_is_an_error_not_a_traceback(tmp_path):
+    with pytest.raises(SystemExit) as exc:
+        sw.save_cache(tmp_path / "no_such_dir" / "cache.json", {"t": [1.0]})
+    assert str(exc.value.code).startswith("[ERROR] cannot write embed cache: ")
+
+
 def test_main_invalid_gold_error_names_the_gold(monkeypatch, tmp_path):
     msg = _run_main(monkeypatch, tmp_path, [{"arxiv_id": "2410.10071"}], lambda ts: [])
     assert msg.startswith("[ERROR] gold=my_gold: gold[0] missing required fields")

@@ -33,7 +33,7 @@ from eval.cli_helpers import (
     existing_file,
     float_between_0_1,
     positive_int,
-    write_json_atomic,
+    write_json_or_exit,
 )
 from eval.evaluate import (
     evaluate,
@@ -99,7 +99,7 @@ def load_cache(path: Path | None) -> dict[str, list[float]]:
 
 def save_cache(path: Path | None, cache: dict[str, list[float]]) -> None:
     if path:
-        write_json_atomic(path, cache, indent=None)
+        write_json_or_exit(path, cache, "embed cache", indent=None)
 
 
 def warm_cache(
@@ -243,7 +243,7 @@ def main() -> None:
     except ValueError as exc:
         sys.exit(f"[ERROR] {exc}")
     summary = {f"{g}_w{w}": d for (g, w), d in results.items()}  # on-disk key format unchanged
-    write_json_atomic(args.out_dir / "summary.json", summary, indent=1)
+    write_json_or_exit(args.out_dir / "summary.json", summary, "sweep summary", indent=1)
     print("\n" + format_table(results))
     print(f"\nresults: {args.out_dir / 'summary.json'}  (no API key inside)")
 
