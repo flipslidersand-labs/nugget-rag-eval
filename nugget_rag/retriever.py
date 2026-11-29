@@ -118,6 +118,10 @@ def select_nuggets(
 
     ``ranked`` is ``rank_chunks(chunks, query)`` computed by the caller (#390); it skips the
     ranking and must be the ranking of the same chunks and query.
+
+    The numeric arguments are not range-checked here; the caller must keep ``top_k`` >= 1,
+    ``nuggets_per_chunk`` >= 1, ``window`` >= 0 and ``embed_weight`` in [0, 1]. ``EvalConfig``
+    (eval/evaluate.py) and the CLIs check these; a negative value silently selects other sentences.
     """
     ranked_chunks = (rank_chunks(chunks, query) if ranked is None else ranked)[:top_k]
     chunk_sentences: list[list[str]] = [split_sentences(c["text"]) for c in ranked_chunks]
@@ -158,6 +162,9 @@ def retrieve_nuggets(
     ``window`` > 0 also returns that many neighbouring sentences around each pick (#201).
     Selection (BM25 / hybrid embedding / window, batching) is :func:`select_nuggets`.
     ``ranked`` is a precomputed :func:`rank_chunks` result (#390).
+
+    Numeric arguments are not range-checked here (``top_k`` >= 1, ``nuggets_per_chunk`` >= 1,
+    ``window`` >= 0, ``embed_weight`` in [0, 1] are the caller's job; see :func:`select_nuggets`).
     """
     selections = select_nuggets(
         chunks, query, top_k, nuggets_per_chunk, embed_fn, embed_weight, window, ranked
