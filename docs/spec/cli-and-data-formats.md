@@ -19,6 +19,7 @@ JSON 配列。各要素は次を持つ。
 | `chunk_indices`, `score` など | 任意 | 取得スクリプトが付ける。評価は読まない |
 
 `arxiv_id` を内部の `paper_id` に対応づける表は `nugget_rag/paper_registry.py` の `ARXIV_MAP`。
+`arxiv_id`（チャンク・ゴールド共通）は、空白だけ・不可視文字（U+200B・U+FEFF など）だけ・前後に空白の付く値・途中に不可視文字を含む値を拒否する（`ARXIV_MAP` に当たらず Recall が 0 になるため）。
 検証に失敗すると `[ERROR] chunks[i] ...` を出して終了コード 1。
 
 ### ゴールド（`--gold`）
