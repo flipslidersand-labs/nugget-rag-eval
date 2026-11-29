@@ -14,11 +14,15 @@ _REQUIRED_FIELDS = frozenset({"query", "answer_spans"})
 def has_paper_id(item: dict) -> bool:
     """Return True if *item* carries a usable identifier.
 
-    A truthy ``arxiv_id`` or a non-None ``paper_id`` counts. ``arxiv_id: ""``
-    and ``paper_id: null`` do not (they would resolve to no key and silently
-    give recall 0). ``paper_id: 0`` is a valid id.
+    An ``arxiv_id`` with a non-whitespace character or a non-None ``paper_id``
+    counts. ``arxiv_id: ""`` / ``"  "`` and ``paper_id: null`` do not (they
+    would resolve to no usable key and silently give recall 0). ``paper_id: 0``
+    is a valid id.
     """
-    return bool(item.get("arxiv_id")) or item.get("paper_id") is not None
+    arxiv_id = item.get("arxiv_id")
+    return (isinstance(arxiv_id, str) and bool(arxiv_id.strip())) or (
+        item.get("paper_id") is not None
+    )
 
 
 def check_id_types(item: dict, label: str) -> None:
@@ -27,11 +31,19 @@ def check_id_types(item: dict, label: str) -> None:
     ``arxiv_id`` must be a str and ``paper_id`` an int (bool excluded); ``None``
     or absent is allowed (the other field may carry the id). Wrong types such as
     a list would otherwise crash ``resolve_paper_key`` with a TypeError, and a
-    hashable one (``paper_id: "3"``) would silently never match.
+    hashable one (``paper_id: "3"``) would silently never match. A non-empty but
+    whitespace-only ``arxiv_id`` is rejected too, even next to a ``paper_id``:
+    ``resolve_paper_key`` would use the blank string as the key instead of
+    falling back to ``paper_id`` (an empty string does fall back). The value is
+    not echoed in the message.
     """
     arxiv_id = item.get("arxiv_id")
     if arxiv_id is not None and not isinstance(arxiv_id, str):
         raise ValueError(f"{label} 'arxiv_id' must be a string, got {type(arxiv_id).__name__!r}")
+    if arxiv_id and not arxiv_id.strip():
+        raise ValueError(
+            f"{label} 'arxiv_id' is blank (whitespace only); it must be an id or empty"
+        )
     paper_id = item.get("paper_id")
     if paper_id is not None and (isinstance(paper_id, bool) or not isinstance(paper_id, int)):
         raise ValueError(f"{label} 'paper_id' must be an int, got {type(paper_id).__name__!r}")
