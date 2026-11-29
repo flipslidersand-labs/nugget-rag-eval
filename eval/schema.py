@@ -6,21 +6,33 @@ Pure functions shared by evaluate / check_regression / scripts. Imports nothing 
 
 from __future__ import annotations
 
+import unicodedata
+
 from nugget_rag.paper_registry import resolve_paper_key
 
 _REQUIRED_FIELDS = frozenset({"query", "answer_spans"})
 
 
+def _is_invisible(ch: str) -> bool:
+    """True for format characters (category Cf: U+200B, U+FEFF, ...) that ``str.strip`` keeps."""
+    return unicodedata.category(ch) == "Cf"
+
+
+def _is_blank_id(arxiv_id: str) -> bool:
+    """True if *arxiv_id* has nothing but whitespace and invisible characters."""
+    return all(ch.isspace() or _is_invisible(ch) for ch in arxiv_id)
+
+
 def has_paper_id(item: dict) -> bool:
     """Return True if *item* carries a usable identifier.
 
-    An ``arxiv_id`` with a non-whitespace character or a non-None ``paper_id``
-    counts. ``arxiv_id: ""`` / ``"  "`` and ``paper_id: null`` do not (they
+    An ``arxiv_id`` with a visible, non-whitespace character or a non-None
+    ``paper_id`` counts. ``arxiv_id: ""`` / ``"  "`` and ``paper_id: null`` do not (they
     would resolve to no usable key and silently give recall 0). ``paper_id: 0``
     is a valid id.
     """
     arxiv_id = item.get("arxiv_id")
-    return (isinstance(arxiv_id, str) and bool(arxiv_id.strip())) or (
+    return (isinstance(arxiv_id, str) and not _is_blank_id(arxiv_id)) or (
         item.get("paper_id") is not None
     )
 
@@ -34,15 +46,28 @@ def check_id_types(item: dict, label: str) -> None:
     hashable one (``paper_id: "3"``) would silently never match. A non-empty but
     whitespace-only ``arxiv_id`` is rejected too, even next to a ``paper_id``:
     ``resolve_paper_key`` would use the blank string as the key instead of
-    falling back to ``paper_id`` (an empty string does fall back). The value is
-    not echoed in the message.
+    falling back to ``paper_id`` (an empty string does fall back). Whitespace
+    around an id, and invisible (Cf) characters such as U+200B / U+FEFF anywhere
+    in it, are rejected as well: the key would miss ARXIV_MAP and recall would
+    silently be 0. The value is not echoed in the message.
     """
     arxiv_id = item.get("arxiv_id")
     if arxiv_id is not None and not isinstance(arxiv_id, str):
         raise ValueError(f"{label} 'arxiv_id' must be a string, got {type(arxiv_id).__name__!r}")
-    if arxiv_id and not arxiv_id.strip():
+    if arxiv_id and _is_blank_id(arxiv_id):
         raise ValueError(
-            f"{label} 'arxiv_id' is blank (whitespace only); it must be an id or empty"
+            f"{label} 'arxiv_id' is blank (whitespace or invisible characters only); "
+            "it must be an id or empty"
+        )
+    if arxiv_id and arxiv_id != arxiv_id.strip():
+        raise ValueError(
+            f"{label} 'arxiv_id' has leading/trailing whitespace — it would not match "
+            "the registry key and recall would silently be 0; strip it"
+        )
+    if arxiv_id and any(_is_invisible(ch) for ch in arxiv_id):
+        raise ValueError(
+            f"{label} 'arxiv_id' contains an invisible character (e.g. U+200B, U+FEFF) — "
+            "it would not match the registry key and recall would silently be 0; remove it"
         )
     paper_id = item.get("paper_id")
     if paper_id is not None and (isinstance(paper_id, bool) or not isinstance(paper_id, int)):
