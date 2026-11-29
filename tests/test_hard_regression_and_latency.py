@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sys
 
 import pytest
@@ -39,6 +40,62 @@ def test_baseline_drop_over_max_fails(tmp_path):
 def test_baseline_improvement_is_not_a_failure(tmp_path):
     failures, _ = check_baseline(RESULT, _baseline(tmp_path, full=0.1, nugget=0.0), max_drop=0.0)
     assert failures == []
+
+
+def _drop_failures(tmp_path, base, now, max_drop):
+    """check_baseline failures for a full_chunk-only run (one mode keeps the assertions simple)."""
+    p = tmp_path / "baseline.json"
+    p.write_text(json.dumps({"full_chunk": {"recall": base}}))
+    result = {"modes": ["full_chunk"], "full_chunk": {"recall": now}}
+    failures, note = check_baseline(result, str(p), max_drop=max_drop)
+    assert note == ""
+    return failures
+
+
+@pytest.mark.parametrize(
+    ("base", "now", "max_drop"),
+    [
+        (0.75, 0.5, 0.25),  # exact in binary: drop == max_drop with no rounding error
+        (0.55, 0.5, 0.05),  # 0.55 - 0.5 == 0.05000000000000004; round() absorbs it
+        (0.95, 0.90, 0.05),  # 0.95 - 0.90 == 0.04999999999999993 (below, but also not exact)
+        (0.5, 0.5, 0.0),  # no drop at max_drop 0.0
+    ],
+)
+def test_baseline_drop_equal_to_max_drop_passes(tmp_path, base, now, max_drop):
+    assert _drop_failures(tmp_path, base, now, max_drop) == []
+
+
+@pytest.mark.parametrize(
+    ("base", "now", "max_drop", "dropped"),
+    [
+        (0.751, 0.5, 0.25, "0.251"),
+        (0.551, 0.5, 0.05, "0.051"),
+        (0.951, 0.90, 0.05, "0.051"),
+        (0.501, 0.5, 0.0, "0.001"),
+    ],
+)
+def test_baseline_drop_one_milli_over_max_drop_fails(tmp_path, base, now, max_drop, dropped):
+    failures = _drop_failures(tmp_path, base, now, max_drop)
+    assert len(failures) == 1
+    assert "full_chunk" in failures[0] and f"dropped {dropped}" in failures[0]
+
+
+@pytest.mark.parametrize(("base", "now", "max_drop"), [(0.75, 0.5, 0.25), (0.55, 0.5, 0.05)])
+def test_baseline_max_drop_has_no_tolerance_beyond_rounding(tmp_path, base, now, max_drop):
+    # The rounded drop equals max_drop exactly: one ulp tighter FAILs, one ulp looser PASSes,
+    # so no epsilon is added to the comparison (the `>` vs `>=` choice is pinned by the
+    # equal-to-max_drop test above).
+    tighter = math.nextafter(max_drop, 0.0)
+    looser = math.nextafter(max_drop, 1.0)
+    assert len(_drop_failures(tmp_path, base, now, tighter)) == 1
+    assert _drop_failures(tmp_path, base, now, looser) == []
+
+
+def test_baseline_sub_milli_float_noise_is_absorbed_by_rounding(tmp_path):
+    # An ulp either side of the recall values must not flip the verdict at the boundary.
+    base = math.nextafter(0.55, 1.0)
+    now = math.nextafter(0.5, 0.0)
+    assert _drop_failures(tmp_path, base, now, 0.05) == []
 
 
 def test_baseline_missing_file_is_skipped(tmp_path):
