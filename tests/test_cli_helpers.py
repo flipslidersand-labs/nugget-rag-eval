@@ -16,7 +16,9 @@ from eval.cli_helpers import (
     load_json,
     non_negative_int,
     positive_int,
+    require_writable_parent,
     write_json_atomic,
+    write_json_or_exit,
 )
 
 
@@ -153,3 +155,51 @@ def test_write_json_atomic_replace_failure_keeps_existing_and_cleans_tmp(tmp_pat
         write_json_atomic(out, {"new": 1})
     assert out.read_text(encoding="utf-8") == "old"
     assert [p.name for p in tmp_path.iterdir()] == ["x.json"]
+
+
+def test_write_json_or_exit_writes_like_write_json_atomic(tmp_path):
+    out = tmp_path / "x.json"
+    write_json_or_exit(out, [1], "baseline", indent=None, trailing_newline=True)
+    assert out.read_text(encoding="utf-8") == "[1]\n"
+
+
+def _exit_message(fn, *args, **kwargs) -> str:
+    with pytest.raises(SystemExit) as exc:
+        fn(*args, **kwargs)
+    return str(exc.value.code)
+
+
+def test_write_json_or_exit_missing_parent_is_an_error_not_a_traceback(tmp_path):
+    out = tmp_path / "no_such_dir" / "x.json"
+    msg = _exit_message(write_json_or_exit, out, {"k": 1}, "baseline")
+    assert msg.startswith("[ERROR] cannot write baseline: ") and str(out) in msg
+
+
+def test_write_json_or_exit_parent_is_a_file_is_an_error(tmp_path):
+    (tmp_path / "f").write_text("x", encoding="utf-8")
+    msg = _exit_message(write_json_or_exit, tmp_path / "f" / "x.json", [], "baseline")
+    assert msg.startswith("[ERROR] cannot write baseline: ")
+
+
+def test_write_json_or_exit_does_not_swallow_non_os_errors(tmp_path):
+    with pytest.raises(TypeError):
+        write_json_or_exit(tmp_path / "x.json", {"k": object()}, "baseline")
+
+
+def test_require_writable_parent_accepts_a_writable_directory(tmp_path):
+    require_writable_parent(tmp_path / "x.json", "--json")
+    require_writable_parent(tmp_path / "x.json", "--json")  # idempotent, creates nothing
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_require_writable_parent_rejects_missing_parent_file_parent_and_dir_target(tmp_path):
+    (tmp_path / "f").write_text("x", encoding="utf-8")
+    for bad in (tmp_path / "nope" / "x.json", tmp_path / "f" / "x.json", tmp_path):
+        msg = _exit_message(require_writable_parent, bad, "--json")
+        assert msg.startswith("[ERROR] cannot write --json: ") and str(bad) in msg
+
+
+def test_require_writable_parent_rejects_a_non_writable_directory(tmp_path, monkeypatch):
+    monkeypatch.setattr(os, "access", lambda p, mode: False)
+    msg = _exit_message(require_writable_parent, tmp_path / "x.json", "--json")
+    assert msg.startswith("[ERROR] cannot write --json: ") and "not writable" in msg

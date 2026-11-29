@@ -151,6 +151,47 @@ def test_main_writes_markdown_and_json(monkeypatch, tmp_path, capsys):
     assert len(rows) == 1 and rows[0]["match"] == "normalized"
 
 
+def _json_out_argv(tmp_path, json_path):
+    c, g = tmp_path / "c.json", tmp_path / "g.json"
+    c.write_text(json.dumps(CHUNKS))
+    g.write_text(json.dumps(GOLD))
+    return ["rep", "--pool", f"P={c}", "--gold", f"G={g}", "--json", str(json_path)]
+
+
+def _bad_json_paths(tmp_path):
+    (tmp_path / "afile").write_text("x", encoding="utf-8")
+    return [tmp_path / "no_such_dir" / "r.json", tmp_path / "afile" / "r.json"]
+
+
+@pytest.mark.parametrize("which", [0, 1], ids=["missing-parent", "parent-is-a-file"])
+def test_main_bad_json_path_fails_before_the_evaluation(monkeypatch, tmp_path, capsys, which):
+    bad = _bad_json_paths(tmp_path)[which]
+    monkeypatch.setattr(sys, "argv", _json_out_argv(tmp_path, bad))
+
+    def must_not_run(*a, **k):
+        raise AssertionError("evaluation started although --json cannot be written")
+
+    monkeypatch.setattr(mr, "run_matrix", must_not_run)
+    with pytest.raises(SystemExit) as exc:
+        mr.main()
+    assert str(exc.value.code).startswith("[ERROR] cannot write --json: ")
+    assert capsys.readouterr().out == ""  # no Markdown table was printed first
+
+
+@pytest.mark.parametrize("which", [0, 1], ids=["missing-parent", "parent-is-a-file"])
+def test_main_json_write_failure_after_the_evaluation_is_an_error_not_a_traceback(
+    monkeypatch, tmp_path, which
+):
+    # The up-front check is skipped here to exercise the final write (the check cannot
+    # rule out a directory that disappears or turns read-only during a long evaluation).
+    bad = _bad_json_paths(tmp_path)[which]
+    monkeypatch.setattr(sys, "argv", _json_out_argv(tmp_path, bad))
+    monkeypatch.setattr(mr, "require_writable_parent", lambda path, label: None)
+    with pytest.raises(SystemExit) as exc:
+        mr.main()
+    assert str(exc.value.code).startswith("[ERROR] cannot write --json: ")
+
+
 def test_main_bad_spec_exits(monkeypatch, tmp_path):
     g = tmp_path / "g.json"
     g.write_text(json.dumps(GOLD))
