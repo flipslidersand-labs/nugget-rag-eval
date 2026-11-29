@@ -134,7 +134,15 @@ def request_with_retry(
     (5xx/408/429) or any of *retryable_exceptions*. Any other exception, including
     a non-retryable HTTPError (closed first), propagates unchanged. When retries
     are exhausted the last exception is re-raised.
+
+    Raises ValueError, before *open_fn* is called, when *max_retries* or *backoff* is
+    negative (0 is valid: a single attempt / no wait). Checked with explicit raises,
+    not assert, so ``python -O`` keeps the check.
     """
+    if max_retries < 0:
+        raise ValueError(f"max_retries must be >= 0, got {max_retries}")
+    if backoff < 0:
+        raise ValueError(f"backoff must be >= 0, got {backoff}")
     last_exc: BaseException | None = None
     for attempt in range(max_retries + 1):
         delay = backoff * (2**attempt)
@@ -151,5 +159,6 @@ def request_with_retry(
             last_exc = exc
         if attempt < max_retries:
             time.sleep(delay)
-    assert last_exc is not None  # loop always runs at least once
+    if last_exc is None:  # pragma: no cover - max_retries >= 0 makes the loop run at least once
+        raise RuntimeError("request_with_retry finished without an attempt")
     raise last_exc
