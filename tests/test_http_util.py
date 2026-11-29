@@ -92,6 +92,32 @@ def test_zero_retries_calls_once_and_does_not_sleep(sleep):
     sleep.assert_not_called()
 
 
+@pytest.mark.parametrize("max_retries", [-1, -5])
+@patch("nugget_rag.http_util.time.sleep")
+def test_negative_max_retries_is_value_error_without_calling_open_fn(sleep, max_retries):
+    open_fn = MagicMock(return_value=b"ok")
+    with pytest.raises(ValueError, match="max_retries"):
+        request_with_retry(open_fn, max_retries, 1.0)
+    open_fn.assert_not_called()
+    sleep.assert_not_called()
+
+
+@pytest.mark.parametrize("backoff", [-0.5, -1.0, -1])
+@patch("nugget_rag.http_util.time.sleep")
+def test_negative_backoff_is_value_error_without_calling_open_fn(sleep, backoff):
+    open_fn = MagicMock(return_value=b"ok")
+    with pytest.raises(ValueError, match="backoff"):
+        request_with_retry(open_fn, 3, backoff)
+    open_fn.assert_not_called()
+    sleep.assert_not_called()
+
+
+@patch("nugget_rag.http_util.time.sleep")
+def test_zero_backoff_is_accepted_and_sleeps_zero(sleep):
+    assert request_with_retry(_flaky(URLError("x"), b"ok"), 1, 0.0) == b"ok"
+    assert [c.args[0] for c in sleep.call_args_list] == [0.0]
+
+
 @patch("nugget_rag.http_util.time.sleep")
 def test_retry_after_raises_delay_but_is_capped(sleep):
     fn = _flaky(_http_error(429, "5"), _http_error(503, "9999"), b"ok")
