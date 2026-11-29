@@ -757,6 +757,71 @@ def test_validate_arxiv_id_with_embedded_invisible_char_raises(arxiv_id):
         validate_chunks([{"arxiv_id": arxiv_id, "text": "t"}])
 
 
+# Invisible characters that are not category Cf and not whitespace: braille blank
+# (U+2800) and the Hangul fillers (U+115F, U+1160, U+3164, U+FFA0).
+_BLANK_LOOKING_CHARS = ["\u2800", "\u115f", "\u1160", "\u3164", "\uffa0"]
+_BLANK_LOOKING_ONLY_ARXIV_IDS = [*_BLANK_LOOKING_CHARS, "\u2800\u3164", "\u3164 \u200b"]
+_BLANK_LOOKING_EMBEDDED_ARXIV_IDS = [f"2410{ch}.10071" for ch in _BLANK_LOOKING_CHARS] + [
+    "\u28002410.10071",
+    "2410.10071\u3164",
+]
+# Whitespace in the middle of an id (leading/trailing is a separate check).
+_INNER_SPACE_ARXIV_IDS = ["2410 .10071", "2410\t.10071", "2410\u00a0.10071", "2410.1007 1v2"]
+
+
+@pytest.mark.parametrize("arxiv_id", _BLANK_LOOKING_ONLY_ARXIV_IDS)
+def test_validate_blank_looking_only_arxiv_id_raises(arxiv_id):
+    with pytest.raises(ValueError, match=r"gold\[0\] 'arxiv_id' is blank"):
+        validate_gold([{"arxiv_id": arxiv_id, "query": "q", "answer_spans": ["a"]}])
+    with pytest.raises(ValueError, match=r"chunks\[1\] 'arxiv_id' is blank"):
+        validate_chunks([{"paper_id": 1, "text": "t"}, {"arxiv_id": arxiv_id, "text": "t"}])
+    # Next to a paper_id it is still rejected (resolve_paper_key would pick the blank key).
+    with pytest.raises(ValueError, match="'arxiv_id' is blank"):
+        validate_gold([{"arxiv_id": arxiv_id, "paper_id": 3, "query": "q", "answer_spans": ["a"]}])
+    with pytest.raises(ValueError, match="'arxiv_id' is blank"):
+        validate_chunks([{"arxiv_id": arxiv_id, "paper_id": 3, "text": "t"}])
+
+
+@pytest.mark.parametrize("arxiv_id", _BLANK_LOOKING_EMBEDDED_ARXIV_IDS)
+def test_validate_arxiv_id_with_embedded_blank_looking_char_raises(arxiv_id):
+    with pytest.raises(ValueError, match=r"gold\[0\] 'arxiv_id' contains an invisible character"):
+        validate_gold([{"arxiv_id": arxiv_id, "query": "q", "answer_spans": ["a"]}])
+    with pytest.raises(ValueError, match=r"chunks\[0\] 'arxiv_id' contains an invisible character"):
+        validate_chunks([{"arxiv_id": arxiv_id, "text": "t"}])
+
+
+@pytest.mark.parametrize("arxiv_id", _INNER_SPACE_ARXIV_IDS)
+def test_validate_arxiv_id_with_inner_whitespace_raises(arxiv_id):
+    with pytest.raises(ValueError, match=r"gold\[0\] 'arxiv_id' contains whitespace inside"):
+        validate_gold([{"arxiv_id": arxiv_id, "query": "q", "answer_spans": ["a"]}])
+    with pytest.raises(ValueError, match=r"chunks\[0\] 'arxiv_id' contains whitespace inside"):
+        validate_chunks([{"arxiv_id": arxiv_id, "text": "t"}])
+    with pytest.raises(ValueError, match="'arxiv_id' contains whitespace inside"):
+        validate_gold([{"arxiv_id": arxiv_id, "paper_id": 3, "query": "q", "answer_spans": ["a"]}])
+
+
+@pytest.mark.parametrize("arxiv_id", _BLANK_LOOKING_ONLY_ARXIV_IDS)
+def test_has_paper_id_blank_looking_only_arxiv_id_is_not_an_id(arxiv_id):
+    from eval.schema import has_paper_id
+
+    assert not has_paper_id({"arxiv_id": arxiv_id})
+    assert has_paper_id({"arxiv_id": arxiv_id, "paper_id": 3})
+
+
+@pytest.mark.parametrize("arxiv_id", ["2410 .10071", "2410\u2800.10071", "2410.10071\u3164"])
+def test_newly_rejected_arxiv_id_message_does_not_echo_value(arxiv_id):
+    for call in (
+        lambda: validate_gold([{"arxiv_id": arxiv_id, "query": "q", "answer_spans": ["a"]}]),
+        lambda: validate_chunks([{"arxiv_id": arxiv_id, "text": "t"}]),
+    ):
+        with pytest.raises(ValueError) as exc:
+            call()
+        msg = str(exc.value)
+        assert "2410" not in msg
+        assert ".10071" not in msg
+        assert not any(c in msg for c in _BLANK_LOOKING_CHARS)
+
+
 @pytest.mark.parametrize("arxiv_id", [" 2410.10071", "2410.10071\n", "​", "﻿", "2410​.10071"])
 def test_rejected_arxiv_id_message_does_not_echo_value(arxiv_id):
     for call in (
