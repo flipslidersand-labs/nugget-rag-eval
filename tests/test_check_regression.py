@@ -304,6 +304,65 @@ def test_chunks_missing_text_exits_with_error(tmp_path):
     assert "[ERROR]" in result.stderr
 
 
+def _unmatched_data(tmp_path):
+    """chunks は 2410.10071 だけ、gold は 2508.11836 だけ (gold の paper キーが全件 chunks に無い)。"""
+    c_path, g_path = tmp_path / "chunks.json", tmp_path / "gold.json"
+    _write_json(
+        c_path,
+        [{"paper_id": ARXIV_MAP["2410.10071"], "text": "chunk body", "nugget": "chunk body"}],
+    )
+    _write_json(
+        g_path,
+        [{"arxiv_id": "2508.11836", "query": "SECRET-QUERY", "answer_spans": ["SECRET-SPAN"]}],
+    )
+    return c_path, g_path
+
+
+@pytest.mark.parametrize("extra", [[], ["--advisory"]])
+def test_gold_keys_all_missing_from_chunks_exits_with_error(tmp_path, extra):
+    """gold の paper キーが全件 chunks に無いと [ERROR] + exit 1 (traceback も [PASS] も出さない)。"""
+    c_path, g_path = _unmatched_data(tmp_path)
+    result = _run_main(["--chunks", str(c_path), "--gold", str(g_path), *extra])
+    assert result.returncode == 1
+    assert result.stderr.startswith("[ERROR] no gold paper key found in chunks")
+    # 原因のキー (2508.11836 の登録済み paper_id) を示す
+    assert f"examples: ['{ARXIV_MAP['2508.11836']}']" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert "[PASS]" not in result.stdout
+    # クエリや正解スパンの中身はメッセージに出さない
+    assert "SECRET-QUERY" not in result.stderr
+    assert "SECRET-SPAN" not in result.stderr
+
+
+def test_gold_keys_all_missing_does_not_write_baseline(tmp_path):
+    """--write-baseline 付きでも、全件キー不一致なら基準ファイルを作らず exit 1。"""
+    c_path, g_path = _unmatched_data(tmp_path)
+    b_path = tmp_path / "baseline.json"
+    result = _run_main(
+        ["--chunks", str(c_path), "--gold", str(g_path), "--write-baseline", str(b_path)]
+    )
+    assert result.returncode == 1
+    assert result.stderr.startswith("[ERROR] no gold paper key found in chunks")
+    assert "[WRITTEN]" not in result.stdout
+    assert not b_path.exists()
+
+
+def test_gold_keys_partly_missing_warns_and_continues(tmp_path):
+    """gold の一部のキーだけ chunks に無いときはエラーにせず、[WARN] を出して評価を続ける。"""
+    c_path, g_path = _passing_data(tmp_path)
+    gold = json.loads(g_path.read_text())
+    gold.append({"arxiv_id": "2508.11836", "query": "q2", "answer_spans": ["x"]})
+    _write_json(g_path, gold)
+    result = _run_main(["--chunks", str(c_path), "--gold", str(g_path), "--threshold", "0.4"])
+    assert result.returncode == 0
+    key = ARXIV_MAP["2508.11836"]
+    assert f"[WARN] 1/2 gold queries have no chunks (keys not in chunks data): ['{key}']" in (
+        result.stderr
+    )
+    assert "[ERROR]" not in result.stderr
+    assert "[PASS]" in result.stdout
+
+
 def test_chunks_empty_text_exits_with_error(tmp_path):
     """text が空文字列の chunk は [ERROR] + exit 1（サイレント recall 低下を防ぐ）。"""
     c_path = tmp_path / "bad_chunks.json"
