@@ -129,6 +129,21 @@ def test_pdf_to_text_raises_on_pdftotext_failure():
             pdf_to_text(Path("x.pdf"))
 
 
+def test_pdf_to_text_replaces_non_utf8_stdout_bytes():
+    """A broken PDF's invalid bytes become U+FFFD; they must not abort pool building."""
+    with _popen(stdout=b"abc \xff\xfe def"):
+        text = pdf_to_text(Path("x.pdf"))
+    assert text == "abc �� def"
+
+
+def test_pdf_to_text_replaces_non_utf8_stderr_bytes_in_failure_message():
+    """The failure path decodes stderr too: bad bytes must not hide the RuntimeError."""
+    with _popen(returncode=1, stderr=b"bad \xff\xfe input"):
+        with pytest.raises(RuntimeError) as excinfo:
+            pdf_to_text(Path("x.pdf"))
+    assert str(excinfo.value) == "pdftotext failed for x.pdf: bad �� input"
+
+
 def test_pdf_to_text_converts_missing_executable():
     with patch("scripts.build_pool_from_pdfs.subprocess.Popen", side_effect=FileNotFoundError):
         with pytest.raises(RuntimeError, match="install poppler-utils"):
