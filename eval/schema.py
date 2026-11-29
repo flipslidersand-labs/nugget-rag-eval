@@ -13,9 +13,18 @@ from nugget_rag.paper_registry import resolve_paper_key
 _REQUIRED_FIELDS = frozenset({"query", "answer_spans"})
 
 
+# Blank-looking characters that are neither category Cf nor whitespace: braille blank
+# (U+2800) and the Hangul fillers (U+115F, U+1160, U+3164, U+FFA0).
+_BLANK_LOOKING = frozenset(map(chr, (0x2800, 0x115F, 0x1160, 0x3164, 0xFFA0)))
+
+
 def _is_invisible(ch: str) -> bool:
-    """True for format characters (category Cf: U+200B, U+FEFF, ...) that ``str.strip`` keeps."""
-    return unicodedata.category(ch) == "Cf"
+    """True for characters that render as nothing but ``str.strip`` keeps.
+
+    Format characters (category Cf: U+200B, U+FEFF, ...) and the blank-looking
+    ``_BLANK_LOOKING`` set (U+2800, U+3164, ...).
+    """
+    return unicodedata.category(ch) == "Cf" or ch in _BLANK_LOOKING
 
 
 def _is_blank_id(arxiv_id: str) -> bool:
@@ -47,9 +56,10 @@ def check_id_types(item: dict, label: str) -> None:
     whitespace-only ``arxiv_id`` is rejected too, even next to a ``paper_id``:
     ``resolve_paper_key`` would use the blank string as the key instead of
     falling back to ``paper_id`` (an empty string does fall back). Whitespace
-    around an id, and invisible (Cf) characters such as U+200B / U+FEFF anywhere
-    in it, are rejected as well: the key would miss ARXIV_MAP and recall would
-    silently be 0. The value is not echoed in the message.
+    around an id or inside it, and invisible characters anywhere in it (Cf such
+    as U+200B / U+FEFF, plus U+2800 and the Hangul fillers such as U+3164), are
+    rejected as well: the key would miss ARXIV_MAP and recall would silently be
+    0. The value is not echoed in the message.
     """
     arxiv_id = item.get("arxiv_id")
     if arxiv_id is not None and not isinstance(arxiv_id, str):
@@ -66,8 +76,13 @@ def check_id_types(item: dict, label: str) -> None:
         )
     if arxiv_id and any(_is_invisible(ch) for ch in arxiv_id):
         raise ValueError(
-            f"{label} 'arxiv_id' contains an invisible character (e.g. U+200B, U+FEFF) — "
+            f"{label} 'arxiv_id' contains an invisible character (e.g. U+200B, U+3164) — "
             "it would not match the registry key and recall would silently be 0; remove it"
+        )
+    if arxiv_id and any(ch.isspace() for ch in arxiv_id):
+        raise ValueError(
+            f"{label} 'arxiv_id' contains whitespace inside — it would not match "
+            "the registry key and recall would silently be 0; remove it"
         )
     paper_id = item.get("paper_id")
     if paper_id is not None and (isinstance(paper_id, bool) or not isinstance(paper_id, int)):
