@@ -101,6 +101,66 @@ def test_validate_url_no_host_error_does_not_echo_url():
     assert "secret-token" not in str(ei.value)
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://localhost:8000",
+        "http://127.0.0.1:8000/embed",
+        "http://[::1]:8000",
+        "http://[::1]:8000/embed",
+        "https://example.com/path",
+        "https://example.com:443/path?x=1",
+        "http://example.com:",  # empty port means the scheme default
+        "http://example.com:65535",
+    ],
+)
+def test_validate_url_keeps_accepting_valid_urls(url):
+    validate_url(url)  # should not raise
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://:8080",
+        "http://:8080/path",
+        "https://:443",
+        "http://:",
+        "http://?key=secret-token",
+        "http://#secret-token",
+    ],
+)
+def test_validate_url_rejects_empty_hostname(url):
+    with pytest.raises(ValueError, match="no host") as ei:
+        validate_url(url)
+    assert "secret-token" not in str(ei.value)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://host:abc/",
+        "http://host:secret-token/",
+        "http://host:99999",
+        "http://host:65536",
+        "http://127.0.0.1:99999/embed",
+        "http://[::1]:abc",
+        "http://host:-1",
+    ],
+)
+def test_validate_url_rejects_invalid_port(url):
+    with pytest.raises(ValueError, match="invalid port") as ei:
+        validate_url(url)
+    assert "secret-token" not in str(ei.value)
+    assert "99999" not in str(ei.value)
+    assert ei.value.__cause__ is None
+    assert ei.value.__suppress_context__  # the urllib message echoes the port text
+
+
+def test_embed_client_rejects_invalid_port_base_url():
+    with pytest.raises(ValueError, match="invalid port"):
+        EmbedClient("http://example.invalid:abc")
+
+
 def test_embed_client_rejects_userinfo_base_url():
     with pytest.raises(ValueError, match="userinfo"):
         EmbedClient("http://user:secret-token@example.invalid:9092")
