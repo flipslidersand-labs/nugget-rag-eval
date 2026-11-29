@@ -228,6 +228,15 @@ def test_threshold_above_one_rejected_at_argparse(tmp_path):
     assert "must be in [0, 1]" in result.stderr
 
 
+@pytest.mark.parametrize("flag", ["--threshold", "--max-drop"])
+def test_nan_rejected_at_argparse(tmp_path, flag):
+    """NaN の --threshold / --max-drop は argparse エラー (exit 2)。比較が常に偽になり PASS するのを防ぐ。"""
+    c_path, g_path = _passing_data(tmp_path)
+    result = _run_main(["--chunks", str(c_path), "--gold", str(g_path), flag, "nan"])
+    assert result.returncode == 2
+    assert "must be in [0, 1]" in result.stderr
+
+
 def test_top_k_zero_rejected_at_argparse(tmp_path):
     """--top-k 0 は argparse エラー (exit 2)。空 retrieval による偽 FAIL を防ぐ。"""
     c_path, g_path = _passing_data(tmp_path)
