@@ -121,7 +121,6 @@ def test_split_roman_numeral_section_ref_stays_joined():
     cases = [
         "See Sec. IV for details.",
         "See Sec. II, Sec. III and Table No. VII.",
-        "See sec. IV for details.",
         "Results (Sec. X) differ.",
         "See Sec. I, then Sec. V.",
         "See Sec. I.",
@@ -138,6 +137,18 @@ def test_split_roman_like_sentence_start_after_sec_still_splits():
     assert split_sentences("It took 5 sec. I am sure.") == ["It took 5 sec.", "I am sure."]
     assert split_sentences("It took 5 sec. I'm sure.") == ["It took 5 sec.", "I'm sure."]
     assert split_sentences("See Sec. IVY is here.") == ["See Sec.", "IVY is here."]
+    # Lowercase "no." / "sec." (answer word, seconds) never join a roman numeral.
+    assert split_sentences("See sec. IV for details.") == ["See sec.", "IV for details."]
+    cases = [
+        ("The answer is no. CI is needed.", ["The answer is no.", "CI is needed."]),
+        ("The answer is no. CV scores rose.", ["The answer is no.", "CV scores rose."]),
+        ("The answer is no. C is a language.", ["The answer is no.", "C is a language."]),
+        ("The answer is no. VC funding fell.", ["The answer is no.", "VC funding fell."]),
+        ("We waited 5 sec. X is next.", ["We waited 5 sec.", "X is next."]),
+        ("We waited 5 sec. CLI tools were slow.", ["We waited 5 sec.", "CLI tools were slow."]),
+    ]
+    for text, expected in cases:
+        assert split_sentences(text) == expected
     assert split_sentences("The answer is no. Iverson agrees.") == [
         "The answer is no.",
         "Iverson agrees.",
