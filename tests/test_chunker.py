@@ -266,6 +266,10 @@ def test_split_closer_followed_by_lowercase_stays_one_sentence():
         '"Why?" he asked.',
         "Then he left.",
     ]
+
+
+def test_split_closer_followed_by_spaces_then_lowercase_stays_one_sentence():
+    # Backtracking into the whitespace run must not cut between the spaces.
     assert split_sentences('He said "stop."  and then left.') == ['He said "stop."  and then left.']
 
 
