@@ -1,6 +1,14 @@
 import pytest
 
-from nugget_rag.scorer import _char_ngrams, _normalize, _tokenize, bm25_scores, top_nuggets
+from nugget_rag.scorer import (
+    _char_ngrams,
+    _normalize,
+    _tokenize,
+    bm25_scores,
+    expand_window,
+    rank_sentences,
+    top_nuggets,
+)
 
 
 def test_bm25_returns_correct_length():
@@ -515,3 +523,29 @@ def test_top_nuggets_hybrid_tie_prefers_earlier_sentence():
         sent_vecs=[[1.0, 0.0] for _ in sentences],
     )
     assert result == ["A", "B"]
+
+
+# ── 順位と window 展開の公開 (#248) ──────────────────────────────────────────
+
+
+def test_rank_sentences_orders_best_first_with_ties_in_input_order():
+    sentences = ["foo", "KV cache", "bar", "baz", "KV cache"]
+    assert rank_sentences("KV cache", sentences) == [1, 4, 0, 2, 3]
+    assert rank_sentences("xyznotinany", sentences) == [0, 1, 2, 3, 4]
+    assert rank_sentences("KV cache", []) == []
+
+
+def test_rank_sentences_hybrid_and_argument_check():
+    sentences = ["A", "B", "C"]
+    vecs = [[0.0, 1.0], [1.0, 0.0], [1.0, 0.1]]
+    got = rank_sentences("zzz", sentences, 1.0, query_vec=[1.0, 0.0], sent_vecs=vecs)
+    assert got == [1, 2, 0]
+    with pytest.raises(ValueError):
+        rank_sentences("zzz", sentences, query_vec=[1.0, 0.0])
+
+
+def test_expand_window_adds_neighbours_in_document_order_and_clamps():
+    assert expand_window([3, 0], 0, 5) == [0, 3]
+    assert expand_window([3, 0], 1, 5) == [0, 1, 2, 3, 4]
+    assert expand_window([4], 2, 5) == [2, 3, 4]
+    assert expand_window([], 1, 5) == []

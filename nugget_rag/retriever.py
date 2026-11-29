@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import NamedTuple
 
 from nugget_rag.chunker import split_sentences
-from nugget_rag.scorer import bm25_scores, top_nugget_indices
+from nugget_rag.scorer import bm25_scores, expand_window, rank_sentences
 
 # Marks a gap between non-adjacent picked sentences (#301). It must be a word character:
 # the normalized match mode drops whitespace/punctuation, so any other separator would
@@ -74,11 +74,17 @@ def _embed_batch(
 
 
 class NuggetSelection(NamedTuple):
-    """One top-k chunk with its sentences and the indices picked as nuggets (document order)."""
+    """One top-k chunk with its sentences and the indices picked as nuggets (document order).
+
+    ``order`` is every sentence index, best first, from the scores the picks were made with
+    (BM25 or hybrid; before the window is applied). ``indices`` are the top
+    ``nuggets_per_chunk`` of it plus their window neighbours.
+    """
 
     chunk: dict
     sentences: list[str]
     indices: list[int]
+    order: list[int]
 
     @property
     def text(self) -> str:
@@ -131,16 +137,9 @@ def select_nuggets(
         if flat_sent_vecs is not None:
             sent_vecs = flat_sent_vecs[offset : offset + n]
             offset += n
-        nugget_idx = top_nugget_indices(
-            query,
-            sentences,
-            top_k=nuggets_per_chunk,
-            embed_weight=embed_weight,
-            query_vec=query_vec,
-            sent_vecs=sent_vecs,
-            window=window,
-        )
-        selections.append(NuggetSelection(chunk, sentences, nugget_idx))
+        order = rank_sentences(query, sentences, embed_weight, query_vec, sent_vecs)
+        indices = expand_window(order[:nuggets_per_chunk], window, n)
+        selections.append(NuggetSelection(chunk, sentences, indices, order))
     return selections
 
 

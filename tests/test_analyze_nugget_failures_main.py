@@ -123,6 +123,35 @@ def test_main_nuggets_per_chunk_is_passed_through(monkeypatch, tmp_path, capsys)
     assert "D 成功: 1" in five
 
 
+def test_main_nugget_window_reaches_the_classification(monkeypatch, tmp_path, capsys):
+    # #248: sentences 1-3 are picked; the answer sentence is their neighbour (window 1 -> D)
+    text = "Alpha beta gamma one. Alpha beta two. Alpha beta three. Alpha beta four. Zeta omega closes."
+    c, g = _files(tmp_path, text=text)
+    g.write_text(
+        json.dumps(
+            [
+                {
+                    "arxiv_id": "2410.10071",
+                    "query": "alpha beta",
+                    "answer_spans": ["Zeta omega closes"],
+                }
+            ]
+        )
+    )
+    _run(monkeypatch, c, g)
+    assert "C 抽出の失敗（チャンクは入ったが根拠文が選ばれない）: 1" in capsys.readouterr().out
+    _run(monkeypatch, c, g, "--nugget-window", "1")
+    assert "D 成功: 1" in capsys.readouterr().out
+
+
+def test_main_rejects_negative_nugget_window(monkeypatch, tmp_path, capsys):
+    c, g = _files(tmp_path)
+    with pytest.raises(SystemExit) as exc:
+        _run(monkeypatch, c, g, "--nugget-window", "-1")
+    assert exc.value.code == 2
+    assert "--nugget-window" in capsys.readouterr().err
+
+
 def test_main_exits_when_gold_and_chunks_do_not_match(monkeypatch, tmp_path):
     c, g = _files(tmp_path)
     other = [
