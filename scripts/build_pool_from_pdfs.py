@@ -18,7 +18,7 @@ import sys
 import threading
 from pathlib import Path
 
-from eval.cli_helpers import positive_int, write_json_atomic
+from eval.cli_helpers import positive_int, write_json_or_exit
 from nugget_rag.paper_registry import ARXIV_MAP
 from nugget_rag.schema import make_chunk
 
@@ -180,7 +180,7 @@ def main() -> None:
         )
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    write_json_atomic(args.out, pool)
+    write_json_or_exit(args.out, pool, "--out")
     print(f"Wrote {len(pool)} chunks to {args.out}", file=sys.stderr)
 
 

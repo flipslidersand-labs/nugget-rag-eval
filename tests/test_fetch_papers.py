@@ -528,7 +528,7 @@ def test_main_writes_out_with_indent2_no_trailing_newline_and_no_tmp(
 def test_main_write_failure_keeps_existing_out_and_leaves_no_tmp(
     _papers, _chunks, tmp_path, monkeypatch
 ):
-    """replace 直前に失敗しても既存 out は壊れず、tmp ファイルも残らない (#354)。"""
+    """replace 直前に失敗しても既存 out は壊れず、tmp ファイルも残らず、[ERROR] で終了する (#354)。"""
     out = tmp_path / "chunks.json"
     out.write_text('[{"keep": true}]', encoding="utf-8")
     monkeypatch.setattr("sys.argv", ["fetch_papers", "--out", str(out), "--chunk-mode", "small"])
@@ -537,7 +537,7 @@ def test_main_write_failure_keeps_existing_out_and_leaves_no_tmp(
         raise OSError("disk full")
 
     monkeypatch.setattr("os.replace", _boom)
-    with pytest.raises(OSError, match="disk full"):
+    with pytest.raises(SystemExit, match=r"\[ERROR\] cannot write --out.*disk full"):
         fetch_papers_main()
     assert out.read_text(encoding="utf-8") == '[{"keep": true}]'
     assert [p.name for p in tmp_path.iterdir()] == ["chunks.json"]
