@@ -88,6 +88,14 @@ def test_load_json_errors_exit_with_message(tmp_path, content, expected):
     assert expected in str(exc.value.code)
 
 
+def test_load_json_directory_exits_with_message_not_traceback(tmp_path):
+    with pytest.raises(SystemExit) as exc:
+        load_json(str(tmp_path), "gold")
+    msg = str(exc.value.code)
+    assert msg.startswith("[ERROR] cannot read gold file: ")
+    assert str(tmp_path) in msg
+
+
 def test_fetch_papers_gold_set_invalid_utf8_has_no_traceback(tmp_path):
     """#175: fetch_papers used to leak a traceback on UnicodeDecodeError."""
     bad = tmp_path / "gold.json"

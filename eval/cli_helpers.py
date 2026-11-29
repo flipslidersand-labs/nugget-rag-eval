@@ -103,6 +103,8 @@ def load_json(path: str, label: str) -> list[dict]:
         sys.exit(f"[ERROR] {label} file not found: {path}")
     except PermissionError:
         sys.exit(f"[ERROR] permission denied reading {label} file: {path}")
+    except OSError as exc:  # e.g. IsADirectoryError; after the specific OSError branches above
+        sys.exit(f"[ERROR] cannot read {label} file: {path} ({exc})")
     except UnicodeDecodeError:
         sys.exit(f"[ERROR] {label} file is not valid UTF-8: {path}")
     except json.JSONDecodeError as exc:

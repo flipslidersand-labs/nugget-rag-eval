@@ -200,6 +200,15 @@ def test_main_invalid_gold_error_names_the_gold(monkeypatch, tmp_path):
     assert str(exc.value.code).startswith("[ERROR] gold=GoldX: gold[0] missing required fields")
 
 
+def test_main_pool_pointing_at_a_directory_exits_without_traceback(monkeypatch, tmp_path):
+    g = tmp_path / "g.json"
+    g.write_text(json.dumps(GOLD))
+    monkeypatch.setattr(sys, "argv", ["rep", "--pool", f"P={tmp_path}", "--gold", f"G={g}"])
+    with pytest.raises(SystemExit) as exc:
+        mr.main()
+    assert str(exc.value.code).startswith("[ERROR] cannot read --pool P file: ")
+
+
 @pytest.mark.parametrize("kind", ["pool", "gold"])
 def test_main_rejects_a_name_given_twice(monkeypatch, tmp_path, kind):
     c, g = tmp_path / "c.json", tmp_path / "g.json"
