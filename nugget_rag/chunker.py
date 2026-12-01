@@ -36,20 +36,43 @@ _ROMAN_NUMERAL = re.compile(r"(?:[IVXLC]{2,}|[VXLC])(?=[\s,.;:)\]!?]|$)|I(?=[,.;
 _TERMINAL_ABBREVIATIONS = frozenset({"al", "etc"})
 
 
+_CLOSERS = "\"')]”’"
+
+
+def _strip_closers(segment: str) -> tuple[str, bool]:
+    """Drop up to two trailing closers (the most `_SENT_RE` cuts after); say whether any went."""
+    core = segment
+    for _ in range(2):
+        if core and core[-1] in _CLOSERS:
+            core = core[:-1]
+    return core, core != segment
+
+
 def _ends_with_abbreviation(segment: str, following: str) -> bool:
-    if not segment.endswith("."):
+    # "(Smith et al.)" / "(see Fig.)": the abbreviation sits before the closers.
+    core, closed = _strip_closers(segment)
+    if not core.endswith("."):
         return False
-    words = segment[:-1].rsplit(None, 1)  # last word only: keeps long merged runs linear
+    words = core[:-1].rsplit(None, 1)  # last word only: keeps long merged runs linear
     word = words[-1].lstrip("([") if words else ""  # "(e.g." / "[Fig."
     last = word.lower()
     if last in _ABBREVIATIONS:
         return True
     if last in _NUMBER_ABBREVIATIONS:
+        if closed:  # a number or numeral never follows a closer directly: "(is no.) 5" ends
+            return False
         # Roman numerals only after a capitalised "Sec."/"No.": "no." and "5 sec." end sentences.
         return following[:1].isdigit() or (
             word[:1].isupper() and _ROMAN_NUMERAL.match(following) is not None
         )
     return last in _TERMINAL_ABBREVIATIONS and not following[:1].isupper()
+
+
+def _continues_after_closer(segment: str, following: str) -> bool:
+    # `_SENT_RE` only rules out ASCII a-z after a closer; any other lowercase letter ("été") continues.
+    # Without a closer the cut is the plain "terminator + space" one, which never looked at case.
+    core, closed = _strip_closers(segment)
+    return closed and following[:1].islower() and core.endswith((".", "!", "?"))
 
 
 def split_sentences(text: str) -> list[str]:
@@ -63,7 +86,10 @@ def split_sentences(text: str) -> list[str]:
             piece = piece[closers.end() :].strip()
             if not piece:
                 continue
-        if sentences and _ends_with_abbreviation(sentences[-1], piece):
+        if sentences and (
+            _ends_with_abbreviation(sentences[-1], piece)
+            or _continues_after_closer(sentences[-1], piece)
+        ):
             sentences[-1] = f"{sentences[-1]} {piece}"
         else:
             sentences.append(piece)

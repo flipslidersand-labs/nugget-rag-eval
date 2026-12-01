@@ -321,3 +321,77 @@ def test_split_closer_boundary_keeps_decimals_and_abbreviations():
         'Smith et al. wrote "x."',
         "Next one.",
     ]
+
+
+def test_split_et_al_inside_parentheses_stays_joined_before_non_capital():
+    text = "Prior work (Smith et al.) 2020 was cited."
+    assert split_sentences(text) == [text]
+    text = "Prior work [Smith et al.] 2020 was cited."
+    assert split_sentences(text) == [text]
+    text = "Fruit (apples, etc.) 5 kinds were sold."
+    assert split_sentences(text) == [text]
+
+
+def test_split_et_al_inside_parentheses_splits_before_capital():
+    assert split_sentences("(see Smith et al.) We showed gains.") == [
+        "(see Smith et al.)",
+        "We showed gains.",
+    ]
+    assert split_sentences("Fruit (apples, etc.) Then we left.") == [
+        "Fruit (apples, etc.)",
+        "Then we left.",
+    ]
+
+
+def test_split_always_joined_abbreviations_stay_joined_before_a_closer():
+    for text in [
+        "(see Fig.) Then it ends.",
+        "[see Fig.] Then it ends.",
+        "(see Eq.) Then it ends.",
+        "(cf.) Then it ends.",
+        "(vs.) Then it ends.",
+        "(i.e.) Then it ends.",
+        "(e.g.) Then it ends.",
+        "(see (e.g.)) Then it ends.",
+    ]:
+        assert split_sentences(text) == [text], text
+
+
+def test_split_no_and_sec_do_not_join_before_a_closer():
+    # A numeral never follows a closer directly, so "no.)" / "Sec.)" end the sentence.
+    assert split_sentences("(that is no.) 5 people left.") == ["(that is no.)", "5 people left."]
+    assert split_sentences("(see Sec.) 4 has more.") == ["(see Sec.)", "4 has more."]
+    assert split_sentences('He said "No." Then left.') == ['He said "No."', "Then left."]
+
+
+def test_split_closer_followed_by_non_ascii_lowercase_stays_one_sentence():
+    for text in [
+        'He said "stop." été was hot.',
+        "He said (see Smith.) été was hot.",
+        '"Why?" über alles.',
+        '"Stop!" это было.',
+        "He said ('stop.') été was hot.",
+    ]:
+        assert split_sentences(text) == [text], text
+
+
+def test_split_closer_followed_by_non_lowercase_still_splits():
+    assert split_sentences('He said "stop." Été was hot.') == ['He said "stop."', "Été was hot."]
+    assert split_sentences('He said "stop." 5 more people left.') == [
+        'He said "stop."',
+        "5 more people left.",
+    ]
+    # Without a closer the lowercase rule never applied: unchanged.
+    assert split_sentences("He left. été was hot.") == ["He left.", "été was hot."]
+
+
+def test_split_closer_boundary_residuals_keep_real_boundaries():
+    assert split_sentences('He said "stop." Then Smith et al. (2020) showed gains.') == [
+        'He said "stop."',
+        "Then Smith et al. (2020) showed gains.",
+    ]
+    assert split_sentences("See (Fig. 2) now. Then (Smith et al.) We left.") == [
+        "See (Fig. 2) now.",
+        "Then (Smith et al.)",
+        "We left.",
+    ]
