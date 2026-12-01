@@ -339,6 +339,33 @@ def test_main_write_failure_exits_with_error_not_traceback(monkeypatch, tmp_path
     assert not [p for p in tmp_path.iterdir() if p.name.endswith(".tmp")]
 
 
+def test_main_out_parent_is_file_exits_with_error_not_traceback(monkeypatch, tmp_path):
+    pdfs = tmp_path / "pdfs"
+    pdfs.mkdir()
+    (pdfs / "2410.10071.pdf").write_bytes(b"")
+    blocker = tmp_path / "blocker"
+    blocker.write_text("not a dir", encoding="utf-8")
+    out = blocker / "pool.json"  # mkdir(parents=True) raises NotADirectoryError
+    monkeypatch.setattr(sys, "argv", ["build", "--pdf-dir", str(pdfs), "--out", str(out)])
+    with patch.object(mod, "pdf_to_text", return_value="Alpha beta. Gamma delta."):
+        with pytest.raises(SystemExit) as exc:
+            mod.main()
+    assert str(exc.value.code).startswith("[ERROR] cannot create output dir: ")
+    assert str(blocker) in str(exc.value.code)
+    assert blocker.read_text(encoding="utf-8") == "not a dir"
+
+
+def test_main_creates_missing_out_parent(monkeypatch, tmp_path):
+    pdfs = tmp_path / "pdfs"
+    pdfs.mkdir()
+    (pdfs / "2410.10071.pdf").write_bytes(b"")
+    out = tmp_path / "new" / "sub" / "pool.json"
+    monkeypatch.setattr(sys, "argv", ["build", "--pdf-dir", str(pdfs), "--out", str(out)])
+    with patch.object(mod, "pdf_to_text", return_value="Alpha beta. Gamma delta."):
+        mod.main()
+    assert json.loads(out.read_text(encoding="utf-8"))
+
+
 def test_main_output_is_indent2_no_trailing_newline(monkeypatch, tmp_path):
     pdfs = tmp_path / "pdfs"
     pdfs.mkdir()
