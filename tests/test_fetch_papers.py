@@ -543,6 +543,21 @@ def test_main_write_failure_keeps_existing_out_and_leaves_no_tmp(
     assert [p.name for p in tmp_path.iterdir()] == ["chunks.json"]
 
 
+@patch("scripts.fetch_papers.fetch_chunks_for_paper", return_value=[_CHUNK])
+@patch("scripts.fetch_papers.fetch_papers", return_value=[{"id": 1}])
+def test_main_out_parent_is_file_exits_with_error_not_traceback(
+    _papers, _chunks, tmp_path, monkeypatch
+):
+    """--out の親が通常ファイルなら、mkdir の OSError を [ERROR] にして終了する (traceback にしない)。"""
+    blocker = tmp_path / "blocker"
+    blocker.write_text("not a dir", encoding="utf-8")
+    out = blocker / "chunks.json"
+    monkeypatch.setattr("sys.argv", ["fetch_papers", "--out", str(out), "--chunk-mode", "small"])
+    with pytest.raises(SystemExit, match=r"\[ERROR\] cannot create output dir: .*blocker"):
+        fetch_papers_main()
+    assert blocker.read_text(encoding="utf-8") == "not a dir"
+
+
 @patch("scripts.fetch_papers.fetch_chunks_for_paper")
 def test_fetch_per_query_returns_all_unique_chunks(mock_fetch):
     """複数論文の gold をまとめると全チャンクが返る。"""

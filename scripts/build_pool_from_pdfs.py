@@ -179,7 +179,10 @@ def main() -> None:
             "(every PDF was skipped: empty extracted text or not in ARXIV_MAP; see WARNINGs above)"
         )
 
-    args.out.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:  # an --out ancestor is a file, permission denied, ...
+        sys.exit(f"[ERROR] cannot create output dir: {args.out.parent} ({exc})")
     write_json_or_exit(args.out, pool, "--out")
     print(f"Wrote {len(pool)} chunks to {args.out}", file=sys.stderr)
 

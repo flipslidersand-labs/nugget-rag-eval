@@ -402,7 +402,10 @@ def main():
         )
         sys.exit(1)
 
-    out.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:  # an --out ancestor is a file, permission denied, ...
+        sys.exit(f"[ERROR] cannot create output dir: {out.parent} ({exc})")
     write_json_or_exit(out, all_chunks, "--out")
     print(f"Wrote {len(all_chunks)} chunks to {out}", file=sys.stderr)
 
