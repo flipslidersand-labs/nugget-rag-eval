@@ -6,7 +6,17 @@ import re
 # so decimals ("0.5", "88.3%") and "Fig.2" are not cut. A run of CJK terminators ("！！",
 # "？！", "。。") is one sentence end: the cut goes after the last one, so no sentence is
 # just a symbol.
-_SENT_RE = re.compile(r"(?<=[。！？])(?![。！？])\s*|(?<=[.!?])\s+")
+#
+# An ASCII terminator may be followed by up to two closing quotes/brackets before the space
+# (`"stop." Then`, `(see Smith.) The`, `("x.") Then`). re has no variable-width lookbehind, so
+# one and two closers are two alternatives. After a closer, a lowercase continuation is the same
+# sentence (`"Why?" he asked.`), so the cut needs a non-lowercase start.
+_SENT_RE = re.compile(
+    r"(?<=[。！？])(?![。！？])\s*"
+    r"|(?<=[.!?])\s+"
+    r"|(?<=[.!?][\"')\]”’])\s+(?![\sa-z])"
+    r"|(?<=[.!?][\"')\]”’][\"')\]”’])\s+(?![\sa-z])"
+)
 
 # Closing brackets/quotes that follow a CJK terminator belong to that sentence: the split at
 # "。" would otherwise leave "」と述べた。" as a fragment (#304).
