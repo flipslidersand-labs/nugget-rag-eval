@@ -1,7 +1,7 @@
 {
   "_comment": "Recall@5 baseline for eval/gold_set_hard.json (37 items). Re-recorded 2026-11-07 after #252 tokenizer punctuation fix (was full 0.514 / nugget 0.216). Earlier: 2026-10-31 items 11 and 16 restored. Update only on an intended change, with the new numbers in the PR body.",
   "gold": "eval/gold_set_hard.json",
-  "pool": "python scripts/build_pool_from_pdfs.py --pdf-dir data/papers --target-words 300 (354 chunks)",
+  "pool": "python scripts/build_pool_from_pdfs.py --pdf-dir data/papers --target-words 300 (354 chunks; PDFs: 2608.07458 at arXiv v1, the other nine at the latest version as of 2026-12-03. All ten at the latest version gives 360 chunks, full 0.595 / nugget 0.243)",
   "top_k": 5,
   "match": "exact",
   "nugget_window": 0,
