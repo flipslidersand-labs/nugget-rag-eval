@@ -309,17 +309,21 @@ def main() -> None:
         print("\n[FAIL] Recall regression detected:")
         for msg in failed:
             print(f"  - {msg}")
-        sys.exit(1)
 
-    if drops:
+    if drops:  # shown even when the threshold failed: both causes must be visible
         label = "[WARN]" if args.advisory else "[FAIL]"
         print(f"\n{label} Baseline check failed:")
         for msg in drops:
             print(f"  - {msg}")
+        if args.advisory and any(_DROP_MARK not in msg for msg in drops):
+            print(f"  {_INCOMPARABLE_NOTE}")
+
+    if failed:
+        sys.exit(1)
+
+    if drops:
         if not args.advisory:
             sys.exit(1)
-        if any(_DROP_MARK not in msg for msg in drops):
-            print(f"  {_INCOMPARABLE_NOTE}")
         print("  (advisory: exit 0)")
         return
 

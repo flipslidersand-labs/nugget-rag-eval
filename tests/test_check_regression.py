@@ -755,3 +755,40 @@ def test_non_advisory_metadata_mismatch_still_fails(tmp_path):
     result, _ = _run_with_baseline(tmp_path, base)
     assert result.returncode == 1, result.stdout
     assert "[FAIL]" in result.stdout
+
+
+# ── 閾値割れと baseline の低下・比較不能が同時に起きたら両方を出す ───────────────────────
+
+
+def _run_threshold_and_baseline(tmp_path, baseline, extra=()):
+    c_path, g_path = _failing_data(tmp_path)
+    b_path = tmp_path / "baseline.json"
+    _write_json(b_path, baseline)
+    args = ["--chunks", str(c_path), "--gold", str(g_path), "--threshold", "0.95"]
+    return _run_main([*args, "--baseline", str(b_path), *extra])
+
+
+def test_threshold_fail_also_prints_baseline_drops(tmp_path):
+    base = {"full_chunk": {"recall": 1.0}, "nugget": {"recall": 1.0}}
+    result = _run_threshold_and_baseline(tmp_path, base)
+    assert result.returncode == 1, result.stdout
+    assert "Recall regression detected" in result.stdout
+    assert "Baseline check failed" in result.stdout and "dropped" in result.stdout
+
+
+def test_threshold_fail_also_prints_incomparable_baseline(tmp_path):
+    base = {"n": 37, "full_chunk": {"recall": 1.0}, "nugget": {"recall": 1.0}}
+    result = _run_threshold_and_baseline(tmp_path, base)
+    assert result.returncode == 1, result.stdout
+    assert "Recall regression detected" in result.stdout
+    assert "baseline n 37 != current n 1" in result.stdout
+
+
+def test_threshold_fail_under_advisory_still_exits_one_and_shows_baseline(tmp_path):
+    base = {"n": 37, "full_chunk": {"recall": 1.0}, "nugget": {"recall": 1.0}}
+    result = _run_threshold_and_baseline(tmp_path, base, ["--advisory"])
+    assert result.returncode == 1, result.stdout
+    assert "Recall regression detected" in result.stdout
+    assert "[WARN]" in result.stdout and "baseline n 37 != current n 1" in result.stdout
+    assert "比較不能" in result.stdout
+    assert "advisory: exit 0" not in result.stdout
