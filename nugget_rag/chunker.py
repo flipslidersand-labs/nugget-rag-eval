@@ -23,7 +23,9 @@ _SENT_RE = re.compile(
 _LEADING_CLOSERS = re.compile(r"[」』）)】\]〕》〉｝}”’]+")
 
 # A segment ending in one of these (case-insensitive) + "." is not a sentence end (#283).
-_ABBREVIATIONS = frozenset({"e.g", "i.e", "fig", "eq", "cf", "vs"})
+#
+# "eds" ("Zhou, Y. (eds.) Proceedings of ...") is one; "ed" is not, since "was ed." can end a sentence.
+_ABBREVIATIONS = frozenset({"e.g", "i.e", "fig", "eq", "cf", "vs", "eds"})
 # "No." / "Sec." are abbreviations only before a number ("No. 5", "Sec. 4"); "answer is no." and
 # "5 sec." (seconds) end a sentence.
 _NUMBER_ABBREVIATIONS = frozenset({"no", "sec"})
@@ -37,6 +39,8 @@ _TERMINAL_ABBREVIATIONS = frozenset({"al", "etc"})
 
 
 _CLOSERS = "\"')]”’"
+# Characters that may open the abbreviation word: `(e.g.`, `[Fig.`, `"Fig.`, `“Fig.`.
+_OPENERS = "([\"'“‘"
 
 
 def _strip_closers(segment: str) -> tuple[str, bool]:
@@ -54,7 +58,7 @@ def _ends_with_abbreviation(segment: str, following: str) -> bool:
     if not core.endswith("."):
         return False
     words = core[:-1].rsplit(None, 1)  # last word only: keeps long merged runs linear
-    word = words[-1].lstrip("([") if words else ""  # "(e.g." / "[Fig."
+    word = words[-1].lstrip(_OPENERS) if words else ""  # "(e.g." / "[Fig." / '"Fig.'
     last = word.lower()
     if last in _ABBREVIATIONS:
         return True

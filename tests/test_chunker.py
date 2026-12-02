@@ -395,3 +395,38 @@ def test_split_closer_boundary_residuals_keep_real_boundaries():
         "Then (Smith et al.)",
         "We left.",
     ]
+
+
+def test_split_quote_led_abbreviation_stays_one_sentence():
+    # A quote opening the abbreviation word ("Fig.) is peeled like "(" / "[": same sentence.
+    for text in [
+        'See "Fig. 2" for it.',
+        "See 'Fig. 2' for it.",
+        "See “Fig. 2” for it.",
+        "See ‘Fig. 2’ for it.",
+        'Use "e.g. a cat" here.',
+        'He said "No. 5" was it.',
+    ]:
+        assert split_sentences(text) == [text], text
+    # A quote before a word that is not an abbreviation changes nothing.
+    assert split_sentences('He said "stop. Then left.') == ['He said "stop.', "Then left."]
+    assert split_sentences('He said "No." Then left.') == ['He said "No."', "Then left."]
+
+
+def test_split_eds_in_a_reference_list_stays_joined():
+    assert split_sentences("In Lee and Wu (eds.) Proceedings of ACL. Then we left.") == [
+        "In Lee and Wu (eds.) Proceedings of ACL.",
+        "Then we left.",
+    ]
+    assert split_sentences("In Lee and Wu (eds.), Proceedings of ACL. Then we left.") == [
+        "In Lee and Wu (eds.), Proceedings of ACL.",
+        "Then we left.",
+    ]
+    assert split_sentences("Edited by Lee and Wu eds. Proceedings of ACL.") == [
+        "Edited by Lee and Wu eds. Proceedings of ACL."
+    ]
+    # "ed." alone is not an abbreviation here: "was ed." can end a sentence.
+    assert split_sentences("The text was ed. Then we left.") == [
+        "The text was ed.",
+        "Then we left.",
+    ]
