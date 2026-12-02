@@ -23,6 +23,24 @@ jobs:
           node-version: "24"  # markdownlint-cli@0.49.1 は engines node >=22
       - run: npx --yes markdownlint-cli@0.49.1 --config .markdownlint.json "**/*.md" --ignore node_modules --ignore .venv
 
+  internal-info:
+    # 公開リポに内部 IP・ローカルのユーザー名のパスが入るのを止める(gitleaks は検出しない)。
+    # ログにも値を出さないため、出力は file:line のみ。許可は tests/test_embedder.py のテスト用ダミー IP だけ。
+    runs-on: ${{ vars.GATE_RUNNER }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Reject RFC1918 addresses and home-directory paths
+        run: |
+          pat='(^|[^0-9.])(10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|192\.168\.[0-9]{1,3}\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3})([^0-9]|$)|/home/[a-z][a-z0-9_-]+/|/Users/[A-Za-z][A-Za-z0-9_-]+/'
+          if hits=$(git grep -nIE "$pat" -- . ':!uv.lock' ':!tests/test_embedder.py' | cut -d: -f1,2) && [ -n "$hits" ]; then
+            echo "内部 IP またはホームディレクトリのパスを含む行があります(値は出しません):"
+            echo "$hits"
+            exit 1
+          fi
+
   test:
     permissions:
       contents: read
