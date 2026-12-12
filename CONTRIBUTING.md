@@ -42,6 +42,10 @@ Edit `nugget_rag/paper_registry.py` — one source of truth for arxiv_id → pap
 
 Required check on `main`: `gitleaks`. The other jobs (`markdownlint`, `test`, `eval-regression`) are expected to pass before merging.
 
+Dependabot (`.github/dependabot.yml`) proposes updates for the pip dev extras and GitHub Actions weekly.
+It does not cover the `npx`-pinned markdownlint-cli: to update it, change `markdownlint-cli@<version>` in
+`.github/workflows/ci.yml` (the `npx` line and the Node version comment).
+
 ## Commit style
 
 ```text
