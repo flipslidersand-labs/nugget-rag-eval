@@ -94,7 +94,7 @@ def check_baseline(
     top_k: int | None = None,
     gold_path: str | None = None,
 ) -> tuple[list[str], str]:
-    """Compare recall against a recorded baseline.
+    """Compare recall (and MRR, for modes that record it) against a recorded baseline.
 
     Returns (failures, note). A missing baseline file is not a failure: the
     note says the drop check was skipped. Failures list modes whose recall
@@ -114,10 +114,19 @@ def check_baseline(
         base = {
             mode: float(baseline[mode]["recall"]) for mode in result["modes"] if mode in baseline
         }
-        for mode, value in base.items():
+        # MRR is optional per mode: a baseline without it (baseline_hard.json) is not checked on MRR.
+        base_mrr = {
+            mode: float(baseline[mode]["mrr"])
+            for mode in base
+            if isinstance(baseline[mode], dict) and "mrr" in baseline[mode]
+        }
+        for mode, value in {
+            **{f"{m} recall": v for m, v in base.items()},
+            **{f"{m} mrr": v for m, v in base_mrr.items()},
+        }.items():
             # NaN makes `drop > max_drop` always False, so the gate would pass silently (#389).
             if not (math.isfinite(value) and 0.0 <= value <= 1.0):
-                raise ValueError(f"{mode} recall must be a finite number in [0, 1], got {value}")
+                raise ValueError(f"{mode} must be a finite number in [0, 1], got {value}")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         sys.exit(f"[ERROR] invalid baseline file {baseline_path}: {exc!r}")
 
@@ -163,6 +172,13 @@ def check_baseline(
             failures.append(
                 f"{mode} recall {now}{_DROP_MARK}{round(drop, 3)} from baseline {base[mode]} (max-drop {max_drop})"
             )
+    for mode, recorded in base_mrr.items():
+        now_mrr = result[mode]["mrr"]
+        drop = round(recorded - now_mrr, 3)
+        if drop > max_drop:
+            failures.append(
+                f"{mode} mrr {now_mrr}{_DROP_MARK}{drop} from baseline {recorded} (max-drop {max_drop})"
+            )
     return failures, ""
 
 
@@ -176,7 +192,7 @@ def _baseline_gold_path(gold_path: str) -> str:
 
 
 def build_baseline(result: dict, gold_path: str) -> dict:
-    """The checkable part of a baseline (config, n, gold, per-mode recall) of one evaluate() run.
+    """The checkable part of a baseline (config, n, gold, per-mode recall and mrr) of one evaluate() run.
 
     ``_comment`` and ``pool`` are free text and stay hand-written.
     """
@@ -188,7 +204,7 @@ def build_baseline(result: dict, gold_path: str) -> dict:
         "nugget_window": config["nugget_window"],
     }
     for mode in result["modes"]:
-        baseline[mode] = {"recall": result[mode]["recall"]}
+        baseline[mode] = {"recall": result[mode]["recall"], "mrr": result[mode]["mrr"]}
     baseline["n"] = result["n_queries"]
     return baseline
 
@@ -227,14 +243,15 @@ def main() -> None:
         "--write-baseline",
         default=None,
         metavar="PATH",
-        help="Write this run's config, n, gold and per-mode recall to PATH and exit 0 "
+        help="Write this run's config, n, gold and per-mode recall and mrr to PATH and exit 0 "
         "(no gate). Not combinable with --baseline.",
     )
     parser.add_argument(
         "--baseline",
         default=None,
         help="JSON with recorded recall per mode ({'full_chunk': {'recall': x}, 'nugget': {...}}). "
-        "Fails when recall drops more than --max-drop below it. Missing file = skipped.",
+        "Fails when recall (or mrr, if recorded) drops more than --max-drop below it. "
+        "Missing file = skipped.",
     )
     parser.add_argument(
         "--max-drop",

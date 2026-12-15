@@ -1,15 +1,17 @@
 {
-  "_comment": "Recall@5 baseline for eval/gold_set_ci.json (8 items), recorded 2026-11-29 with eval/check_regression.py --write-baseline (Recall is saturated at 1.0, so any drop is a regression). Update only on an intended change, with the new numbers in the PR body.",
+  "_comment": "Recall@5 baseline for eval/gold_set_ci.json (8 items), recorded 2026-11-29 with eval/check_regression.py --write-baseline (Recall is saturated at 1.0, so any drop is a regression; mrr was added 2026-12-16 because Recall@5 cannot see a ranking change with at most 4 chunks per paper). Update only on an intended change, with the new numbers in the PR body.",
   "gold": "eval/gold_set_ci.json",
   "pool": "data/chunks_large.json (11 chunks)",
   "top_k": 5,
   "match": "exact",
   "nugget_window": 0,
   "full_chunk": {
-    "recall": 1.0
+    "recall": 1.0,
+    "mrr": 1.0
   },
   "nugget": {
-    "recall": 1.0
+    "recall": 1.0,
+    "mrr": 0.938
   },
   "n": 8
 }

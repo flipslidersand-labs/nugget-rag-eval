@@ -792,3 +792,91 @@ def test_threshold_fail_under_advisory_still_exits_one_and_shows_baseline(tmp_pa
     assert "[WARN]" in result.stdout and "baseline n 37 != current n 1" in result.stdout
     assert "比較不能" in result.stdout
     assert "advisory: exit 0" not in result.stdout
+
+
+# ── MRR in the baseline (a ranking change that Recall@5 cannot see) ──────────
+
+
+def _real_gate_inputs():
+    import pathlib
+
+    from eval.evaluate import load_inputs
+
+    root = pathlib.Path(__file__).parent.parent
+    return load_inputs(
+        str(root / "data" / "chunks_large.json"), str(root / "eval" / "gold_set_ci.json")
+    )
+
+
+def _evaluate_real(reverse_bm25, monkeypatch):
+    from eval.evaluate import EvalConfig, evaluate
+    from nugget_rag import retriever
+
+    if reverse_bm25:
+        orig = retriever.bm25_scores
+        monkeypatch.setattr(retriever, "bm25_scores", lambda q, texts: [-s for s in orig(q, texts)])
+    chunks_by_paper, gold = _real_gate_inputs()
+    result = evaluate(chunks_by_paper, gold, EvalConfig(top_k=5, match="exact", nugget_window=0))
+    return result
+
+
+def _baseline_from(result, tmp_path, with_mrr):
+    from eval.check_regression import build_baseline
+
+    baseline = build_baseline(result, "eval/gold_set_ci.json")
+    if not with_mrr:
+        for mode in result["modes"]:
+            del baseline[mode]["mrr"]
+    path = tmp_path / "b.json"
+    _write_json(path, baseline)
+    return str(path)
+
+
+def test_write_baseline_records_mrr_and_it_passes_right_after(monkeypatch, tmp_path):
+    from eval.check_regression import check_baseline
+
+    result = _evaluate_real(False, monkeypatch)
+    path = _baseline_from(result, tmp_path, with_mrr=True)
+    recorded = json.loads((tmp_path / "b.json").read_text(encoding="utf-8"))
+    assert recorded["nugget"]["mrr"] == result["nugget"]["mrr"]
+    failures, _ = check_baseline(result, path, 0.0, top_k=5, gold_path="eval/gold_set_ci.json")
+    assert failures == []
+
+
+def test_reversed_bm25_fails_full_chunk_mrr_but_not_recall_only(monkeypatch, tmp_path):
+    from eval.check_regression import check_baseline
+
+    base_result = _evaluate_real(False, monkeypatch)
+    with_mrr = _baseline_from(base_result, tmp_path, with_mrr=True)
+    recall_only = tmp_path / "recall_only.json"
+    data = json.loads((tmp_path / "b.json").read_text(encoding="utf-8"))
+    for mode in base_result["modes"]:
+        del data[mode]["mrr"]
+    _write_json(recall_only, data)
+
+    mutated = _evaluate_real(True, monkeypatch)
+    gold = "eval/gold_set_ci.json"
+    assert mutated["full_chunk"]["recall"] == 1.0  # the gap this guards: recall is blind to it
+    assert check_baseline(mutated, str(recall_only), 0.0, top_k=5, gold_path=gold)[0] == []
+    failures, _ = check_baseline(mutated, with_mrr, 0.0, top_k=5, gold_path=gold)
+    assert any(f.startswith("full_chunk mrr ") for f in failures), failures
+
+
+def test_committed_baseline_gold_fails_on_reversed_bm25(monkeypatch):
+    from eval.check_regression import check_baseline
+
+    mutated = _evaluate_real(True, monkeypatch)
+    import pathlib
+
+    committed = str(pathlib.Path(__file__).parent.parent / "eval" / "baseline_gold.json")
+    failures, _ = check_baseline(
+        mutated, committed, 0.0, top_k=5, gold_path="eval/gold_set_ci.json"
+    )
+    assert any(f.startswith("full_chunk mrr ") for f in failures), failures
+
+
+def test_baseline_mrr_out_of_range_is_an_error(tmp_path):
+    baseline = {"full_chunk": {"recall": 0.5, "mrr": 1.5}}
+    result, _ = _run_with_baseline(tmp_path, baseline)
+    assert result.returncode != 0
+    assert "mrr" in result.stderr + result.stdout
