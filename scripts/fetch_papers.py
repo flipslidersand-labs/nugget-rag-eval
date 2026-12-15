@@ -244,12 +244,9 @@ def fetch_per_query(
             failure_count += 1
             continue
 
-        if chunk_mode == "large":
-            candidates = raw
-        else:
-            # A whitespace-only snippet would make validate_chunks reject the whole
-            # chunks file, so drop it at the source (small mode only).
-            candidates = [c for c in raw if c["text"].strip()]
+        # A whitespace-only snippet would make validate_chunks reject the whole
+        # chunks file, so drop it at the source (both modes).
+        candidates = [c for c in raw if c["text"].strip()]
 
         for c in candidates:
             k = (c["paper_id"], c["chunk_index"])
@@ -384,12 +381,13 @@ def main():
                 print(f"  WARNING: {exc}, skipping paper {pid}", file=sys.stderr)
                 failure_count += 1
                 continue
+            # Same rule as fetch_per_query: drop whitespace-only snippets in both modes.
+            raw = [c for c in raw if c["text"].strip()]
             if args.chunk_mode == "large":
                 chunks = combine_large_chunks(raw, pid, args.large_chunk_target)
                 print(f"  paper {pid}: {len(raw)} → {len(chunks)} large chunks", file=sys.stderr)
             else:
-                # Same small-mode rule as fetch_per_query: drop whitespace-only snippets.
-                chunks = [c for c in raw if c["text"].strip()]
+                chunks = raw
                 print(f"  paper {pid}: {len(chunks)} chunks", file=sys.stderr)
             all_chunks.extend(chunks)
 
