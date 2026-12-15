@@ -887,3 +887,79 @@ def test_truncated_body_retries_like_incomplete_read(mock_open, mock_sleep):
     mock_open.side_effect = [cm, ok]
     assert _retry_client().embed(["a"]) == [[0.1]]
     assert mock_open.call_count == 2
+
+
+# --- loopback targets bypass HTTP(S)_PROXY (X-API-Key must not reach a proxy) ---
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("http://localhost:9092", True),
+        ("http://api.localhost:9092", True),
+        ("http://127.0.0.1:9092", True),
+        ("https://[::1]:9092", True),
+        ("http://[::ffff:127.0.0.1]:9092", True),
+        ("http://192.0.2.10:9092", False),
+        ("https://embed.example.com", False),
+        ("http://localhost.example.com", False),
+    ],
+)
+def test_is_loopback_url(url, expected):
+    from nugget_rag.embedder import _is_loopback_url
+
+    assert _is_loopback_url(url) is expected
+
+
+def test_direct_opener_ignores_proxy_env(monkeypatch):
+    """HTTP_PROXY set, NO_PROXY unset: the loopback opener has no proxy handler at all.
+
+    An empty ProxyHandler suppresses build_opener's env-derived default and, having no
+    proxies, registers no http_open/https_open of its own.
+    """
+    from urllib.request import ProxyHandler
+
+    from nugget_rag.http_util import urlopen_direct
+
+    monkeypatch.setenv("HTTP_PROXY", "http://proxy.invalid:3128")
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.invalid:3128")
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    monkeypatch.delenv("no_proxy", raising=False)
+    assert not [h for h in urlopen_direct.__self__.handlers if isinstance(h, ProxyHandler)]
+
+
+@pytest.mark.parametrize("url", ["http://localhost:9092", "http://127.0.0.1:9092"])
+def test_loopback_embed_uses_proxyless_opener(monkeypatch, url):
+    monkeypatch.setenv("HTTP_PROXY", "http://proxy.invalid:3128")
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    monkeypatch.setenv("EMBEDDING_API_KEY", "k")
+    with (
+        patch("nugget_rag.embedder.urlopen_direct", _make_cm_mock(b'{"vectors": [[0.1]]}')) as d,
+        patch("nugget_rag.embedder._proxied_urlopen") as p,
+    ):
+        assert EmbedClient(url, max_retries=0).embed(["a"]) == [[0.1]]
+    assert d.call_count == 1
+    p.assert_not_called()
+
+
+def test_non_loopback_embed_keeps_proxy_opener(monkeypatch):
+    monkeypatch.setenv("EMBEDDING_API_KEY", "k")
+    with (
+        patch("nugget_rag.embedder.urlopen_direct") as d,
+        patch("nugget_rag.embedder._proxied_urlopen", _make_cm_mock(b'{"vectors": [[0.1]]}')) as p,
+    ):
+        assert EmbedClient("https://embed.example.com", max_retries=0).embed(["a"]) == [[0.1]]
+    assert p.call_count == 1
+    d.assert_not_called()
+
+
+def test_shared_urlopen_unchanged_for_fetch_papers():
+    """fetch_papers keeps the env-proxy-aware opener: its urlopen is http_util.urlopen,
+    not the proxy-less one."""
+    import pathlib
+
+    from nugget_rag import http_util
+
+    path = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "fetch_papers.py"
+    assert "urlopen_direct" not in path.read_text(encoding="utf-8")
+    assert http_util.urlopen is not http_util.urlopen_direct

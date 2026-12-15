@@ -14,7 +14,7 @@ import time
 from collections.abc import Callable
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
-from urllib.request import HTTPRedirectHandler, build_opener
+from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
 
 _ALLOWED_SCHEMES = frozenset({"http", "https"})
 
@@ -81,6 +81,10 @@ class _NoRedirectHandler(HTTPRedirectHandler):
 
 # Drop-in replacement for urllib.request.urlopen that never follows redirects.
 urlopen = build_opener(_NoRedirectHandler).open
+
+# Same, but ignores HTTP(S)_PROXY: ProxyHandler({}) replaces the env-derived default handler.
+# Used for loopback targets so credentials are not handed to a proxy.
+urlopen_direct = build_opener(ProxyHandler({}), _NoRedirectHandler).open
 
 
 def is_retryable_http(code: int | None) -> bool:
