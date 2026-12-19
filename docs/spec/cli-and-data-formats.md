@@ -43,10 +43,12 @@ JSON 配列。各要素は次を持つ。
 ### 基準値（`check_regression.py --baseline`）
 
 `eval/baseline_hard.json` の形。`full_chunk.recall` と `nugget.recall`（モードごとの記録値）に加えて、
+`eval/baseline_gold.json` のように各モードに `mrr` を持てる（任意。`mrr` があるモードだけ、現在の MRR との差を `--max-drop` で照合し、下回れば FAIL。`baseline_hard.json` は `mrr` を持たないので MRR を照合しない）。
+そのほか
 `top_k`・`match`・`nugget_window`・`gold`・`n`・`pool`・`_comment` を持つ。
 モード名が 1 つも一致しない、または `top_k`・`match`・`nugget_window`・`gold`・`n` が今回の実行と違うときは FAIL（キーが無い古い形式は、既定値とみなさず照合しない）。
 `--advisory` のときは FAIL ではなく `[WARN]`（終了コード 0）で、「比較不能」と出す。ただし閾値未満の `[FAIL]` が同時にあれば終了コードは 1 で、`[WARN]` はその後ろに併記する。
-`check_regression.py --write-baseline PATH` が `gold`・`top_k`・`match`・`nugget_window`・各モードの `recall`・`n` を書き出す（`pool` と `_comment` は手書き）。同じ引数で `--baseline PATH` を付けた実行は PASS する。
+`check_regression.py --write-baseline PATH` が `gold`・`top_k`・`match`・`nugget_window`・各モードの `recall` と `mrr`・`n` を書き出す（`pool` と `_comment` は手書き）。同じ引数で `--baseline PATH` を付けた実行は PASS する。
 ファイルが無いときは低下チェックを飛ばす。
 
 ## CLI
@@ -97,8 +99,8 @@ Recall が下がっていないかを見る CI 用のゲート。
 | `--top-k` | 5 | |
 | `--match` | `exact` | `exact` か `normalized`。基準の `match` と照合する |
 | `--nugget-window` | 0 | 0 以上の整数。基準の `nugget_window` と照合する |
-| `--write-baseline` | なし | 今回の設定・`n`・`gold`・各モードの Recall を PATH に書いて終了コード 0（判定はしない）。`--baseline` とは併用不可 |
-| `--baseline` | なし | 記録した Recall の JSON |
+| `--write-baseline` | なし | 今回の設定・`n`・`gold`・各モードの Recall と MRR を PATH に書いて終了コード 0（判定はしない）。`--baseline` とは併用不可 |
+| `--baseline` | なし | 記録した Recall（と、あれば MRR）の JSON。どちらも `--max-drop` を超えて下がると FAIL |
 | `--max-drop` | 0.05 | 基準値からの許容低下幅 |
 | `--advisory` | off | 基準値からの低下を `[WARN]` で出して終了コード 0。基準の `top_k`・`match`・`nugget_window`・`gold`・`n` が今回と違う、またはモード名が 1 つも一致しない場合も `[WARN]`（終了コード 0）で、「比較不能」と併記する。閾値未満のときは終了コード 1 のまま |
 | `--verbose`, `-v` | off | 失敗クエリの詳細を標準エラーに出す |
