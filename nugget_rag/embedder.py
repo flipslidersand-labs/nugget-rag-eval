@@ -24,9 +24,10 @@ from nugget_rag.http_util import (
     is_retryable_http,
     read_capped,
     request_with_retry,
-    urlopen,
+    urlopen_direct,
     validate_url,
 )
+from nugget_rag.http_util import urlopen as _proxied_urlopen
 
 MAX_BATCH_SIZE = 256
 # Response body cap. A full batch is ~256 vectors x 768 dims x ~25 B of JSON text
@@ -41,20 +42,35 @@ MAX_RESPONSE_BYTES = 32 * 1024 * 1024
 MAX_ABS_ELEMENT = 1e100
 
 
-def _is_plain_http_remote(url: str) -> bool:
-    """True if url is http:// to a non-loopback host (X-API-Key would travel in cleartext)."""
-    parsed = urlparse(url)
-    if parsed.scheme != "http":
-        return False
-    host = (parsed.hostname or "").lower().rstrip(".")
+def _is_loopback_url(url: str) -> bool:
+    """True if the host of url is localhost / *.localhost or a loopback IP literal."""
+    host = (urlparse(url).hostname or "").lower().rstrip(".")
     if host == "localhost" or host.endswith(".localhost"):  # RFC 6761
-        return False
+        return True
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:
-        return True
+        return False
     mapped = getattr(ip, "ipv4_mapped", None)
-    return not (ip.is_loopback or (mapped is not None and mapped.is_loopback))
+    return ip.is_loopback or (mapped is not None and mapped.is_loopback)
+
+
+def _is_plain_http_remote(url: str) -> bool:
+    """True if url is http:// to a non-loopback host (X-API-Key would travel in cleartext)."""
+    return urlparse(url).scheme == "http" and not _is_loopback_url(url)
+
+
+def urlopen(req, timeout=None):
+    """Open req without following redirects; loopback targets bypass HTTP(S)_PROXY.
+
+    urllib does not exempt localhost / 127.0.0.1 from the proxy when NO_PROXY is unset,
+    so X-API-Key would be sent to the proxy in cleartext. Loopback targets are therefore
+    opened with a proxy-less opener; every other target keeps honouring the proxy
+    environment variables.
+    """
+    if _is_loopback_url(req.full_url):
+        return urlopen_direct(req, timeout=timeout)
+    return _proxied_urlopen(req, timeout=timeout)
 
 
 class EmbedError(RuntimeError):
