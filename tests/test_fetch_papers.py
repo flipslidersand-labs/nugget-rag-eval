@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
+from eval.schema import validate_chunks
 from nugget_rag.http_util import validate_url
 from nugget_rag.paper_registry import ARXIV_MAP, PAPER_ID_TO_ARXIV
 from scripts.fetch_papers import (
@@ -420,6 +421,45 @@ def test_fetch_per_query_small_drops_blank_snippets(mock_fetch):
     result, failures = fetch_per_query("http://api", gold, chunk_mode="small", target_tokens=512)
     assert [c["text"] for c in result] == ["real text"]
     assert failures == 0
+
+
+@patch("scripts.fetch_papers.fetch_chunks_for_paper")
+def test_fetch_per_query_large_drops_blank_snippets(mock_fetch):
+    """large モード(クエリ別): 空白だけの snippet は単独チャンクとして残らず、validate を通る。"""
+    blank = {"paper_id": 1, "chunk_index": 0, "text": "   \n ", "score": 0.9}
+    good = {"paper_id": 1, "chunk_index": 1, "text": "real text", "score": 0.5}
+    mock_fetch.return_value = [blank, good]
+
+    gold = [{"paper_id": 1, "query": "q", "answer_spans": ["real"]}]
+    result, _ = fetch_per_query("http://api", gold, chunk_mode="large", target_tokens=512)
+    assert [c["text"] for c in result] == ["real text"]
+    validate_chunks(result)
+
+
+@patch("scripts.fetch_papers.fetch_chunks_for_paper")
+def test_fetch_per_query_large_only_blank_snippet_yields_no_chunk(mock_fetch):
+    """large モード(クエリ別): 唯一の snippet が空白だけなら chunks は 0 件。"""
+    blank = {"paper_id": 1, "chunk_index": 0, "text": "   \n ", "score": 0.9}
+    mock_fetch.return_value = [blank]
+
+    gold = [{"paper_id": 1, "query": "q", "answer_spans": ["real"]}]
+    result, _ = fetch_per_query("http://api", gold, chunk_mode="large", target_tokens=512)
+    assert result == []
+
+
+@patch("scripts.fetch_papers.fetch_chunks_for_paper")
+@patch("scripts.fetch_papers.fetch_papers", return_value=[{"id": 1}])
+def test_main_large_all_papers_drops_blank_snippets(_papers, mock_fetch, tmp_path, monkeypatch):
+    """large モード(全論文): 空白だけの snippet は出力に残らず、出力が validate を通る。"""
+    blank = {"paper_id": 1, "chunk_index": 0, "text": "   \n ", "score": 0.9}
+    good = {"paper_id": 1, "chunk_index": 1, "text": "real text", "score": 0.5}
+    mock_fetch.return_value = [blank, good]
+    out = tmp_path / "chunks.json"
+    monkeypatch.setattr("sys.argv", ["fetch_papers", "--out", str(out), "--chunk-mode", "large"])
+    fetch_papers_main()
+    written = json.loads(out.read_text(encoding="utf-8"))
+    assert [c["text"] for c in written] == ["real text"]
+    validate_chunks(written)
 
 
 @patch("scripts.fetch_papers.fetch_chunks_for_paper")
