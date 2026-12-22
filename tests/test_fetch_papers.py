@@ -30,6 +30,7 @@ from scripts.fetch_papers import (
     fetch_per_query,
 )
 from scripts.fetch_papers import main as fetch_papers_main
+from tests.conftest import DEEP_JSON
 
 
 def _http_error(code: int) -> HTTPError:
@@ -935,6 +936,7 @@ def test_main_max_failures_zero_is_valid(tmp_path):
 
 _BAD_CHUNK_BODIES = [
     b"not json",
+    pytest.param(DEEP_JSON, id="deep-json"),
     b"{}",
     b'{"results": null}',
     b'{"results": [{"chunk_index": 0}]}',
@@ -943,6 +945,7 @@ _BAD_CHUNK_BODIES = [
 
 _BAD_PAPERS_BODIES = [
     b"not json",
+    pytest.param(DEEP_JSON, id="deep-json"),
     b"{}",
     b'{"papers": null}',
     b'{"papers": [{"name": "x"}]}',
@@ -972,12 +975,14 @@ def test_fetch_per_query_counts_malformed_body_and_continues(mock_open):
     mock_open.side_effect = [
         _cm(b"not json").return_value,
         _cm(b'{"results": null}').return_value,
+        _cm(DEEP_JSON).return_value,
         _cm(good).return_value,
     ]
-    gold = [{"paper_id": 1, "query": f"q{i}"} for i in range(3)]
+    gold = [{"paper_id": i, "query": f"q{i}"} for i in range(1, 5)]
     chunks, failures = fetch_per_query("http://api", gold, "small", 512)
-    assert failures == 2
-    assert len(chunks) == 1
+    assert failures == 3
+    assert [c["paper_id"] for c in chunks] == [4]
+    assert mock_open.call_count == 4
 
 
 @pytest.mark.parametrize("body", [b'{"papers": [{"id": null}]}', b'{"papers": [{}]}'])

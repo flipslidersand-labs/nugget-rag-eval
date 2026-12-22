@@ -103,7 +103,7 @@ def fetch_papers(api_url: str, limit: int = 100) -> list[dict]:
             for p in papers
         ):
             raise ValueError("papers must be a list of objects with an int id")
-    except (ValueError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError, RecursionError) as exc:
         raise FetchError(f"Malformed papers response: {exc!r}") from exc
     return papers
 
@@ -157,7 +157,7 @@ def fetch_chunks_for_paper(
             ):
                 raise ValueError("chunk_index must be int, snippet str, score finite number")
             chunks.append(make_chunk(paper_id, snippet, score, chunk_index=idx))
-    except (ValueError, KeyError, TypeError, OverflowError) as exc:
+    except (ValueError, KeyError, TypeError, OverflowError, RecursionError) as exc:
         raise FetchError(f"Malformed search response for paper {paper_id}: {exc!r}") from exc
     return chunks
 
