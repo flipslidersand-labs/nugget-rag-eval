@@ -4,6 +4,16 @@ Release type: `reference`
 
 English · [日本語](#日本語)
 
+## Status / 現状
+
+- Updated: 2026-12-26
+- Stage: The evaluation tool is released as v2.0.0, and fixes have continued since. Nuggets return about 28% of the words but lose much of the Recall on hard questions. The first recommendation to adopt them was withdrawn.
+- Next: Merge the fix for JSON parsing errors in responses (#503, PR #508). A human check of the hard gold set (#228) is also open.
+
+- 更新日: 2026-12-26
+- 段階: 評価ツールは v2.0.0 まで出し、その後も不具合を直している。測定では、文だけを返す方式は語数が約 28% に減るが、難問で正解を多く落とす。最初の採用推奨は取り下げた。
+- 次にやること: 応答の JSON 解析エラーの直し (#503、PR #508) を取り込む。難問の正解データを人が確認する作業 (#228) も残る。
+
 ## English
 
 An evaluation harness that measures the core idea of CoinRAG ([arxiv 2608.07458](https://arxiv.org/abs/2608.07458)) —
