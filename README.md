@@ -4,6 +4,17 @@ Release type: `reference`
 
 English · [日本語](#日本語)
 
+## Status / 現状
+
+- Updated: 2026-12-27 / 更新日: 2026-12-27
+- Stage: v2.0.0 (2026-08-21) is the latest release, and fixes have continued on `main` until 2026-12-19. Recorded results: nuggets return about 28% of the words but lose much of the Recall on hard questions, so the first recommendation to adopt them was withdrawn. / 段階: 最新の版は v2.0.0(2026-08-21)で、その後も 2026-12-19 まで `main` で不具合を直している。記録では、文だけを返す方式は語数が約 28% に減るが、難問で Recall を多く落とす。最初の採用推奨は取り下げた。
+- Next: approve and check CI for the response-parsing fix (#503, PR #508), then finish the human check of the hard gold set (#228). / 次にやること: 応答の解析エラーの直し(#503、PR #508)の CI を承認して確かめ、難問の正解データを人が確認し終える(#228)。
+
+## Analysis / 分析
+
+- [Analysis](docs/analysis.md) (Japanese): guidelines for changes, assessment, and improvements / 改修の指針・観点別の評価・改善点
+- [Metrics](docs/metrics.csv): weekly commits, pull requests, and issues / 週ごとのコミット・PR・Issue など
+
 ## English
 
 An evaluation harness that measures the core idea of CoinRAG ([arxiv 2608.07458](https://arxiv.org/abs/2608.07458)) —
