@@ -44,7 +44,7 @@ jobs:
   test:
     permissions:
       contents: read
-    uses: flipslidersand-labs/qa-workflows/.github/workflows/python-test.yml@3b65510a71dc23a254c3740a65e222710642eaba  # main
+    uses: flipslidersand-labs/qa-workflows/.github/workflows/python-test.yml@main  # main
     with:
       coverage-threshold: 90
       ruff-version: "0.17.*"  # pyproject の ruff>=0.17,<0.18 と揃える(.pre-commit-config.yaml は無い)
@@ -71,6 +71,6 @@ jobs:
   gitleaks:
     permissions:
       contents: read
-    uses: flipslidersand-labs/qa-workflows/.github/workflows/gitleaks.yml@3b65510a71dc23a254c3740a65e222710642eaba  # main
+    uses: flipslidersand-labs/qa-workflows/.github/workflows/gitleaks.yml@main  # main
     with:
       timeout-minutes: 10
