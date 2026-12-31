@@ -14,6 +14,7 @@ from nugget_rag.embedder import (
 from nugget_rag.http_util import validate_url
 from nugget_rag.scorer import top_nuggets
 from nugget_rag.vectors import cosine_similarity, embed_scores
+from tests.conftest import DEEP_JSON
 
 
 def _make_cm_mock(data: bytes) -> MagicMock:
@@ -280,11 +281,24 @@ def test_embed_vectors_key_takes_precedence_over_embeddings_even_if_empty():
             _client().embed(["hello"])
 
 
-def test_embed_invalid_json_raises():
-    from nugget_rag.embedder import EmbedError
-
-    with patch("nugget_rag.embedder.urlopen", _make_cm_mock(b"not json")):
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"not json",
+        pytest.param(DEEP_JSON, id="deep-json"),
+        pytest.param(b"[" + b"1" * 5000 + b"]", id="long-integer"),
+    ],
+)
+def test_embed_invalid_json_raises(body):
+    with patch("nugget_rag.embedder.urlopen", _make_cm_mock(body)) as mock_open:
         with pytest.raises(EmbedError, match="response format"):
+            _client().embed(["hello"])
+    mock_open.assert_called_once()
+
+
+def test_embed_request_value_error_is_not_a_response_error():
+    with patch("nugget_rag.embedder.urlopen", side_effect=ValueError("invalid request")):
+        with pytest.raises(ValueError, match="invalid request"):
             _client().embed(["hello"])
 
 

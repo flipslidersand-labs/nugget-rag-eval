@@ -186,7 +186,7 @@ class EmbedClient:
             ) from exc
         try:
             resp = json.loads(raw)
-        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        except (ValueError, RecursionError) as exc:
             # 応答側の不正のみ (リクエスト側の ValueError は変換しない)
             raise EmbedError(f"Unexpected embedding response format: {exc}") from exc
         if not isinstance(resp, dict):

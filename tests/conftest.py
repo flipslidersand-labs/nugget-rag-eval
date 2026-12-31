@@ -7,6 +7,9 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
+# Valid JSON beyond the decoder's nesting limit, well below the response size cap.
+DEEP_JSON = b"[" * 100_000 + b"]" * 100_000
+
 
 def make_results(texts: list[str], field: str = "text") -> list[dict]:
     """Build a list of result dicts with the given field set to each text."""
